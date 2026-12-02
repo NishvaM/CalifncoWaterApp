@@ -77,6 +77,7 @@ const sendStatusPushNotification = async (order, newStatus) => {
       return false;
     }
 
+    // STEP 1: GET CUSTOMER PUSH TOKEN
     const userRef = doc(db, "users", order.userId);
     const userSnapshot = await getDoc(userRef);
 
@@ -93,25 +94,22 @@ const sendStatusPushNotification = async (order, newStatus) => {
       return false;
     }
 
+    // STEP 2: SEND THROUGH RENDER SERVER
     const response = await fetch(
-      "https://exp.host/--/api/v2/push/send",
+      "https://califncowaterapp-2.onrender.com/send-notification",
       {
         method: "POST",
         headers: {
           Accept: "application/json",
-          "Accept-encoding": "gzip, deflate",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          to: expoPushToken,
-          sound: "default",
+          expoPushToken,
           title: "Califnco Water - Order Update",
           body: `Your order #${order.id.slice(
             0,
             8
           )} is now ${newStatus.toUpperCase()}.`,
-          channelId: "orders",
-          priority: "high",
           data: {
             orderId: order.id,
             screen: "OrderHistory",
@@ -123,17 +121,17 @@ const sendStatusPushNotification = async (order, newStatus) => {
 
     const result = await response.json();
 
-    console.log("Order status push response:", result);
+    console.log("Render notification response:", result);
 
-    if (
-      !response.ok ||
-      result.data?.status === "error"
-    ) {
+    if (!response.ok || !result.success) {
       console.log("Push notification failed:", result);
       return false;
     }
 
-    console.log("Order status push notification sent!");
+    console.log(
+      "Order status push notification accepted by Render!"
+    );
+
     return true;
   } catch (error) {
     console.log("Push notification error:", error);

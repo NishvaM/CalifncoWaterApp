@@ -20,6 +20,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebaseConfig";
+import MapPicker from "../components/MapPicker";
 
 const COLORS = {
   primary: "#173F35",
@@ -45,6 +46,10 @@ export default function CheckoutScreen({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+
+  // MAP LOCATION
+  const [deliveryLocation, setDeliveryLocation] =
+    useState(null);
 
   const [paymentMethod, setPaymentMethod] = useState(
     "cash_on_delivery"
@@ -118,7 +123,6 @@ export default function CheckoutScreen({
         throw new Error("Customer is not logged in.");
       }
 
-      // GET CUSTOMER DOCUMENT FROM FIRESTORE
       const userRef = doc(db, "users", user.uid);
 
       const userSnapshot = await getDoc(userRef);
@@ -135,27 +139,21 @@ export default function CheckoutScreen({
         throw new Error("Customer push token not found.");
       }
 
-      // SEND NOTIFICATION THROUGH EXPO
+      // SEND THROUGH YOUR RENDER NOTIFICATION SERVER
       const response = await fetch(
-        "https://exp.host/--/api/v2/push/send",
+        "https://califncowaterapp-2.onrender.com/send-notification",
         {
           method: "POST",
-
           headers: {
             Accept: "application/json",
             "Content-Type": "application/json",
           },
-
           body: JSON.stringify({
-            to: pushToken,
+            expoPushToken: pushToken,
 
             title: "Califnco Water 💧",
 
             body: `Your order #${orderId} has been placed successfully. Total: ₹${amount.toLocaleString("en-IN")}`,
-
-            channelId: "orders",
-
-            priority: "high",
 
             data: {
               orderId: orderId,
@@ -167,11 +165,11 @@ export default function CheckoutScreen({
 
       const result = await response.json();
 
-      console.log("Expo Push Response:", result);
+      console.log("Push Response:", result);
 
-      if (!response.ok || result.data?.status === "error") {
+      if (!response.ok || !result.success) {
         throw new Error(
-          result.data?.message ||
+          result.message ||
             "Push notification sending failed."
         );
       }
@@ -179,7 +177,6 @@ export default function CheckoutScreen({
       console.log("Order push notification sent!");
 
       return true;
-
     } catch (error) {
       console.log(
         "Push Notification Error:",
@@ -220,6 +217,14 @@ export default function CheckoutScreen({
 
         address: address.trim(),
 
+        // SELECTED MAP LOCATION
+        deliveryLocation: deliveryLocation
+          ? {
+              latitude: deliveryLocation.latitude,
+              longitude: deliveryLocation.longitude,
+            }
+          : null,
+
         notes: notes.trim(),
 
         items: orderItems,
@@ -228,7 +233,6 @@ export default function CheckoutScreen({
 
         status: "pending",
 
-        // PAYMENT DETAILS
         paymentMethod: method,
 
         paymentStatus,
@@ -255,10 +259,6 @@ export default function CheckoutScreen({
       console.log("Order saved:", orderRef.id);
 
       // SECOND: SEND CONFIRMATION EMAIL
-      console.log("STARTING ORDER EMAIL...");
-console.log("Customer email:", user.email);
-console.log("EmailJS service:", EMAILJS_SERVICE_ID);
-console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
       let emailSent = false;
 
       try {
@@ -271,7 +271,6 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
         emailSent = true;
 
         console.log("Order confirmation email sent!");
-
       } catch (emailError) {
         console.log("Email Error:", emailError);
       }
@@ -288,13 +287,11 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
         notificationSent
       );
 
-      // PAYMENT MESSAGE
       const paymentText =
         paymentStatus === "paid"
           ? "Successful (Demo)"
           : "Cash on Delivery";
 
-      // SHOW SUCCESS MESSAGE
       Alert.alert(
         "Order Placed Successfully!",
 
@@ -315,7 +312,6 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
           },
         ]
       );
-
     } catch (error) {
       console.log("Order Error:", error);
 
@@ -324,7 +320,6 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
         error.message ||
           "Unable to place your order. Please try again."
       );
-
     } finally {
       setLoading(false);
     }
@@ -378,7 +373,6 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
     // CASH ON DELIVERY
     if (paymentMethod === "cash_on_delivery") {
       saveOrder("pending", "cash_on_delivery");
-
       return;
     }
 
@@ -421,7 +415,10 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
   // --------------------------------
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
       <TouchableOpacity onPress={onBack}>
         <Text style={styles.back}>
           ← Back to Cart
@@ -481,6 +478,40 @@ console.log("EmailJS template:", EMAILJS_TEMPLATE_ID);
           value={address}
           onChangeText={setAddress}
         />
+
+        {/* MAP LOCATION PICKER */}
+
+        <MapPicker
+          onLocationSelect={(location) => {
+            setAddress(location.address);
+
+            setDeliveryLocation({
+              latitude: location.latitude,
+              longitude: location.longitude,
+            });
+
+            Alert.alert(
+              "Location Selected",
+              "Your delivery address has been filled using the selected map location."
+            );
+          }}
+        />
+
+        {deliveryLocation && (
+          <View style={styles.locationSuccess}>
+            <Text style={styles.locationSuccessText}>
+              ✓ Delivery location selected
+            </Text>
+
+            <Text style={styles.coordinatesText}>
+              Latitude: {deliveryLocation.latitude.toFixed(6)}
+            </Text>
+
+            <Text style={styles.coordinatesText}>
+              Longitude: {deliveryLocation.longitude.toFixed(6)}
+            </Text>
+          </View>
+        )}
 
         <Text style={styles.label}>
           Additional Notes (Optional)
@@ -716,6 +747,26 @@ const styles = StyleSheet.create({
   addressInput: {
     minHeight: 85,
     textAlignVertical: "top",
+  },
+
+  locationSuccess: {
+    backgroundColor: "#EAF4EC",
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 10,
+  },
+
+  locationSuccessText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: "bold",
+    marginBottom: 5,
+  },
+
+  coordinatesText: {
+    color: COLORS.secondary,
+    fontSize: 12,
+    marginTop: 3,
   },
 
   paymentOption: {
