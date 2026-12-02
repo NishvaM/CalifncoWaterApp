@@ -263,12 +263,18 @@ function Products() {
       <style>{css}</style>
 
       <header className="pm-header">
-        <h1>Product Management</h1>
-        <p>Add, edit and manage Califnco products.</p>
+        <div className="pm-header-inner">
+          <span className="pm-eyebrow">Catalog Studio</span>
+          <h1>Product Management</h1>
+          <p>Add, edit and manage Califnco products.</p>
+        </div>
       </header>
 
       <div className="pm-layout">
-        <form onSubmit={handleSubmit} className="pm-form">
+        <form
+          onSubmit={handleSubmit}
+          className={`pm-form ${editingId ? "is-editing" : ""}`}
+        >
           <div className="pm-form-head">
             <h2>{editingId ? "Edit Product" : "Add New Product"}</h2>
             {editingId && <span className="pm-chip">Editing</span>}
@@ -421,72 +427,76 @@ function Products() {
         </form>
 
         <section className="pm-list">
-          <h2 className="pm-list-head">
-            Existing Products <span>{products.length}</span>
-          </h2>
+          <div className="pm-list-bar">
+            <h2 className="pm-list-head">
+              Existing Products <span>{products.length}</span>
+            </h2>
+          </div>
 
-          {loading && products.length === 0 ? (
-            <p className="pm-empty">Loading products...</p>
-          ) : products.length === 0 ? (
-            <p className="pm-empty">No products found.</p>
-          ) : (
-            <div className="pm-grid">
-              {products.map((product) => {
-                const inStock = Number(product.stock ?? 0) > 0;
+          <div className="pm-list-scroll">
+            {loading && products.length === 0 ? (
+              <p className="pm-empty">Loading products...</p>
+            ) : products.length === 0 ? (
+              <p className="pm-empty">No products found.</p>
+            ) : (
+              <div className="pm-grid">
+                {products.map((product) => {
+                  const inStock = Number(product.stock ?? 0) > 0;
 
-                return (
-                  <article key={product.id} className="pm-card">
-                    <div className="pm-card-img">
-                      <img src={product.image} alt={product.name} />
-                      <span
-                        className={`pm-badge ${inStock ? "in" : "out"}`}
-                      >
-                        {inStock ? "Available" : "Unavailable"}
-                      </span>
-                    </div>
+                  return (
+                    <article key={product.id} className="pm-card">
+                      <div className="pm-card-img">
+                        <img src={product.image} alt={product.name} />
+                        <span
+                          className={`pm-badge ${inStock ? "in" : "out"}`}
+                        >
+                          {inStock ? "Available" : "Unavailable"}
+                        </span>
+                      </div>
 
-                    <div className="pm-card-body">
-                      <p className="pm-cat">{product.category}</p>
-                      <h3>{product.name}</h3>
+                      <div className="pm-card-body">
+                        <p className="pm-cat">{product.category}</p>
+                        <h3>{product.name}</h3>
 
-                      <dl className="pm-meta">
-                        <div>
-                          <dt>Retail</dt>
-                          <dd>₹{product.price}</dd>
-                        </div>
-                        <div>
-                          <dt>Dealer</dt>
-                          <dd>₹{product.dealerPrice ?? "Not set"}</dd>
-                        </div>
-                        <div>
-                          <dt>Stock</dt>
-                          <dd>{product.stock ?? 0}</dd>
-                        </div>
-                      </dl>
-                    </div>
+                        <dl className="pm-meta">
+                          <div>
+                            <dt>Retail</dt>
+                            <dd>₹{product.price}</dd>
+                          </div>
+                          <div>
+                            <dt>Dealer</dt>
+                            <dd>₹{product.dealerPrice ?? "Not set"}</dd>
+                          </div>
+                          <div>
+                            <dt>Stock</dt>
+                            <dd>{product.stock ?? 0}</dd>
+                          </div>
+                        </dl>
+                      </div>
 
-                    <div className="pm-card-actions">
-                      <button
-                        type="button"
-                        className="pm-btn pm-btn-edit"
-                        onClick={() => handleEdit(product)}
-                      >
-                        Edit Product
-                      </button>
+                      <div className="pm-card-actions">
+                        <button
+                          type="button"
+                          className="pm-btn pm-btn-edit"
+                          onClick={() => handleEdit(product)}
+                        >
+                          Edit Product
+                        </button>
 
-                      <button
-                        type="button"
-                        className="pm-btn pm-btn-delete"
-                        onClick={() => handleDelete(product.id)}
-                      >
-                        Delete Product
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                        <button
+                          type="button"
+                          className="pm-btn pm-btn-delete"
+                          onClick={() => handleDelete(product.id)}
+                        >
+                          Delete Product
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>
@@ -496,39 +506,68 @@ function Products() {
 const css = `
 .pm {
   --green-900: #173F35;
-  --green-600: #47745B;
+  --green-800: #1F4E42;
+  --green-600: #3E6B53;
+  --green-soft: #E6EFEA;
   --red-600: #A33D35;
-  --ink: #24352D;
-  --muted: #6B7A71;
-  --line: #E1E7E1;
+  --red-soft: #F9E7E5;
+  --ink: #21312A;
+  --muted: #65766E;
+  --line: #DFE6E0;
+  --line-strong: #C9D4CB;
   --surface: #FFFFFF;
-  --canvas: #F4F2EB;
+  --surface-tint: #F9FBF9;
+  --canvas: #F3F1EA;
+  --shadow-sm: 0 1px 2px rgba(23, 63, 53, 0.05), 0 4px 12px rgba(23, 63, 53, 0.03);
+  --shadow-md: 0 8px 24px rgba(23, 63, 53, 0.08), 0 2px 6px rgba(23, 63, 53, 0.04);
   min-height: 100vh;
-  padding: 40px clamp(16px, 4vw, 48px) 64px;
-  background: var(--canvas);
+  padding: 36px clamp(16px, 4vw, 48px) 72px;
+  background:
+    radial-gradient(circle at top right, rgba(71, 116, 91, 0.07), transparent 42%),
+    var(--canvas);
   color: var(--ink);
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   box-sizing: border-box;
 }
 .pm *, .pm *::before, .pm *::after { box-sizing: border-box; }
 
-.pm-header { max-width: 1400px; margin: 0 auto 28px; }
+.pm-header {
+  max-width: 1400px;
+  margin: 0 auto 30px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.pm-eyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--green-600);
+}
 .pm-header h1 {
   margin: 0 0 6px;
-  font-size: clamp(26px, 3.5vw, 36px);
+  font-size: clamp(26px, 3.4vw, 35px);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   color: var(--green-900);
 }
-.pm-header p { margin: 0; color: var(--muted); font-size: 15px; }
+.pm-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
 
 .pm-layout {
   max-width: 1400px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(320px, 420px) 1fr;
-  gap: 28px;
+  grid-template-columns: minmax(320px, 410px) 1fr;
+  gap: 30px;
   align-items: start;
 }
 
@@ -536,151 +575,448 @@ const css = `
 .pm-form {
   position: sticky;
   top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 24px;
-  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+  box-shadow: var(--shadow-sm);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.pm-form::-webkit-scrollbar {
+  width: 6px;
+}
+.pm-form::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 10px;
+}
+.pm-form::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+.pm-form::-webkit-scrollbar-thumb:hover {
+  background: var(--green-600);
+}
+.pm-form.is-editing {
+  border-color: var(--green-600);
+  box-shadow: 0 0 0 1px rgba(62, 107, 83, 0.25), var(--shadow-md);
 }
 .pm-form-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; margin-bottom: 8px;
-  padding-bottom: 16px; border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
-.pm-form-head h2 { margin: 0; font-size: 19px; font-weight: 650; color: var(--green-900); }
+.pm-form-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--green-900);
+}
 .pm-chip {
-  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
-  background: #E7F0EA; color: var(--green-600);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-900);
 }
 
-.pm-field { margin-top: 16px; display: flex; flex-direction: column; min-width: 0; }
-.pm-field label { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
-.pm-field input, .pm-field select, .pm-field textarea {
+.pm-field {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pm-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.pm-field input,
+.pm-field select,
+.pm-field textarea {
   width: 100%;
   padding: 10px 12px;
-  font: inherit; font-size: 14px; color: var(--ink);
-  background: #FCFDFC;
-  border: 1px solid #CFD8CF;
-  border-radius: 8px;
-  transition: border-color .15s, box-shadow .15s;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface-tint);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
 }
-.pm-field textarea { resize: vertical; min-height: 96px; }
-.pm-field input::placeholder, .pm-field textarea::placeholder { color: #9AA79F; }
-.pm-field input:focus, .pm-field select:focus, .pm-field textarea:focus {
+.pm-field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+.pm-field input::placeholder,
+.pm-field textarea::placeholder {
+  color: #96A49C;
+}
+.pm-field input:hover:not(:focus),
+.pm-field select:hover:not(:focus),
+.pm-field textarea:hover:not(:focus) {
+  border-color: #B4C3B7;
+}
+.pm-field input:focus,
+.pm-field select:focus,
+.pm-field textarea:focus {
   outline: none;
+  background: var(--surface);
   border-color: var(--green-600);
-  box-shadow: 0 0 0 3px rgba(71, 116, 91, 0.18);
+  box-shadow: 0 0 0 3px rgba(62, 107, 83, 0.16);
 }
-.pm-file { padding: 8px !important; cursor: pointer; background: #fff !important; }
+.pm-file {
+  padding: 7px 8px !important;
+  cursor: pointer;
+  background: var(--surface) !important;
+}
 .pm-file::file-selector-button {
-  margin-right: 12px; padding: 6px 12px; border: 0; border-radius: 6px;
-  background: #E7F0EA; color: var(--green-900); font-weight: 600; cursor: pointer;
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid #C6D5CA;
+  border-radius: 7px;
+  background: var(--green-soft);
+  color: var(--green-900);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
 }
-.pm-hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
-.pm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pm-file::file-selector-button:hover {
+  background: #D6E6DD;
+  border-color: var(--green-600);
+}
+.pm-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pm-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
 
-.pm-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.pm-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .pm-preview {
-  margin-top: 14px; display: flex; align-items: center; gap: 14px;
-  padding: 10px; border: 1px dashed #CFD8CF; border-radius: 10px; background: #FAFBFA;
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-tint);
 }
 .pm-preview img {
-  width: 84px; height: 84px; object-fit: contain;
-  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  object-fit: contain;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
-.pm-preview span { font-size: 13px; color: var(--muted); }
+.pm-preview span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
 
 .pm-message {
-  margin: 16px 0 0; padding: 10px 12px; border-radius: 8px;
-  font-size: 13.5px; font-weight: 600;
+  margin: 16px 0 0;
+  padding: 10px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
 }
-.pm-message.is-ok { background: #E7F0EA; color: var(--green-600); }
-.pm-message.is-error { background: #F9E8E6; color: var(--red-600); }
+.pm-message.is-ok {
+  background: var(--green-soft);
+  border-color: #C7DBD0;
+  color: var(--green-900);
+}
+.pm-message.is-error {
+  background: var(--red-soft);
+  border-color: #EBC5C1;
+  color: var(--red-600);
+}
 
-.pm-actions { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.pm-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 
 /* Buttons */
 .pm-btn {
-  width: 100%; padding: 11px 14px;
-  font: inherit; font-size: 14px; font-weight: 600;
-  border: 1px solid transparent; border-radius: 8px; cursor: pointer;
-  transition: background .15s, border-color .15s, color .15s;
+  width: 100%;
+  padding: 10.5px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .12s ease, box-shadow .15s ease;
 }
-.pm-btn:focus-visible { outline: 3px solid rgba(71, 116, 91, 0.35); outline-offset: 2px; }
-.pm-btn:disabled { opacity: .6; cursor: not-allowed; }
-.pm-btn-primary { background: var(--green-900); color: #fff; }
-.pm-btn-primary:hover:not(:disabled) { background: #0F2D25; }
-.pm-btn-secondary { background: #fff; color: var(--green-900); border-color: #CFD8CF; }
-.pm-btn-secondary:hover { background: #F2F6F2; }
-.pm-btn-edit { background: #fff; color: var(--green-900); border-color: #CFD8CF; }
-.pm-btn-edit:hover { background: #E7F0EA; border-color: var(--green-600); }
-.pm-btn-delete { background: #fff; color: var(--red-600); border-color: #E8C6C2; }
-.pm-btn-delete:hover { background: #F9E8E6; border-color: var(--red-600); }
+.pm-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.pm-btn:focus-visible {
+  outline: 3px solid rgba(62, 107, 83, 0.35);
+  outline-offset: 2px;
+}
+.pm-btn:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
+.pm-btn-primary {
+  background: var(--green-900);
+  color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.2);
+}
+.pm-btn-primary:hover:not(:disabled) {
+  background: var(--green-800);
+}
+.pm-btn-secondary {
+  background: var(--surface);
+  color: var(--green-900);
+  border-color: var(--line-strong);
+}
+.pm-btn-secondary:hover {
+  background: var(--surface-tint);
+  border-color: var(--green-600);
+}
+.pm-btn-edit {
+  background: var(--surface);
+  color: var(--green-900);
+  border-color: var(--line-strong);
+}
+.pm-btn-edit:hover {
+  background: var(--green-soft);
+  border-color: var(--green-600);
+}
+.pm-btn-delete {
+  background: var(--surface);
+  color: var(--red-600);
+  border-color: #E7C4C0;
+}
+.pm-btn-delete:hover {
+  background: var(--red-soft);
+  border-color: var(--red-600);
+}
 
 /* List */
+.pm-list {
+  min-width: 0;
+}
+.pm-list-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
 .pm-list-head {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 0 16px; font-size: 19px; font-weight: 650; color: var(--green-900);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--green-900);
 }
 .pm-list-head span {
-  font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
-  background: #E7F0EA; color: var(--green-600);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-900);
+}
+.pm-list-scroll {
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 2px 6px 8px 2px;
+}
+.pm-list-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.pm-list-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pm-list-scroll::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+.pm-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--green-600);
 }
 .pm-empty {
-  padding: 40px 20px; text-align: center; color: var(--muted);
-  background: var(--surface); border: 1px dashed #CFD8CF; border-radius: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
 }
 .pm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+  gap: 20px;
 }
 .pm-card {
-  display: flex; flex-direction: column; height: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+  box-shadow: var(--shadow-sm);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.pm-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
 }
 .pm-card-img {
-  position: relative; height: 170px; padding: 14px;
-  background: #FAFBFA; border-bottom: 1px solid var(--line);
+  position: relative;
+  height: 176px;
+  padding: 16px;
+  background: linear-gradient(180deg, #FCFDFC 0%, #F3F6F4 100%);
+  border-bottom: 1px solid var(--line);
 }
-.pm-card-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pm-card-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
 .pm-badge {
-  position: absolute; top: 10px; left: 10px;
-  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
 }
-.pm-badge.in { background: #E7F0EA; color: var(--green-600); }
-.pm-badge.out { background: #F9E8E6; color: var(--red-600); }
+.pm-badge.in {
+  background: rgba(230, 239, 234, 0.94);
+  color: var(--green-900);
+}
+.pm-badge.out {
+  background: rgba(249, 231, 229, 0.94);
+  color: var(--red-600);
+}
 
-.pm-card-body { padding: 14px 16px 6px; flex: 1; }
-.pm-cat { margin: 0 0 2px; font-size: 12.5px; color: var(--muted); }
+.pm-card-body {
+  padding: 15px 17px 6px;
+  flex: 1;
+}
+.pm-cat {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--green-600);
+}
 .pm-card-body h3 {
-  margin: 0 0 12px; font-size: 16px; font-weight: 650; line-height: 1.3;
-  color: var(--green-900); overflow-wrap: anywhere;
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.32;
+  color: var(--green-900);
+  overflow-wrap: anywhere;
 }
-.pm-meta { margin: 0; display: grid; gap: 6px; }
+.pm-meta {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
 .pm-meta div {
-  display: flex; justify-content: space-between; gap: 8px;
-  font-size: 13.5px; padding-bottom: 6px; border-bottom: 1px solid #F0F3F0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #EEF2EF;
 }
-.pm-meta div:last-child { border-bottom: 0; }
-.pm-meta dt { color: var(--muted); }
-.pm-meta dd { margin: 0; font-weight: 600; }
+.pm-meta div:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.pm-meta dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pm-meta dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
 
-.pm-card-actions { padding: 12px 16px 16px; display: grid; gap: 8px; }
+.pm-card-actions {
+  padding: 12px 17px 17px;
+  display: grid;
+  gap: 8px;
+}
 
 @media (max-width: 960px) {
-  .pm-layout { grid-template-columns: 1fr; }
-  .pm-form { position: static; }
+  .pm-layout {
+    grid-template-columns: 1fr;
+  }
+  .pm-form {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+  .pm-list-scroll {
+    max-height: none;
+    overflow-y: visible;
+    padding: 0;
+  }
 }
 @media (max-width: 480px) {
-  .pm-row { grid-template-columns: 1fr; }
+  .pm-row {
+    grid-template-columns: 1fr;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pm * { transition: none !important; }
+  .pm * {
+    transition: none !important;
+  }
 }
 `;
 
