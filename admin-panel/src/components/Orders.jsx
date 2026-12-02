@@ -1,216 +1,130 @@
 
-import { useEffect, useState } from "react";
+import  { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+  Alert,
+  Platform,
+} from "react-native";
+
 import {
   collection,
   getDocs,
-  doc,
-  getDoc,
-  updateDoc,
-  serverTimestamp,
+  query,
+  where,
 } from "firebase/firestore";
 
-import { db } from "../firebase";
+import { db } from "../firebase/firebaseConfig";
 
-// EMAILJS CONFIGURATION
-const EMAILJS_SERVICE_ID = "service_6ci2loi";
-const EMAILJS_TEMPLATE_ID = "template_rwctzus";
-const EMAILJS_PUBLIC_KEY = "E3i5vbN2MUvY8nF8V";
+/* -------------------------------------------------------------------------- */
+/*                                   THEME                                    */
+/* -------------------------------------------------------------------------- */
 
-// --------------------------------------
-// SEND STATUS UPDATE EMAIL
-// --------------------------------------
-const sendStatusEmail = async (order, newStatus) => {
-  try {
-    const email = order.customerEmail || order.email;
-
-    if (!email) {
-      console.log("Customer email not found.");
-      return false;
-    }
-
-    const response = await fetch(
-      "https://api.emailjs.com/api/v1.0/email/send",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          service_id: EMAILJS_SERVICE_ID,
-          template_id: EMAILJS_TEMPLATE_ID,
-          user_id: EMAILJS_PUBLIC_KEY,
-          template_params: {
-            to_email: email,
-            customer_name:
-              order.customerName || order.name || "Customer",
-            order_id: order.id,
-            order_status: newStatus.toUpperCase(),
-            total_amount: Number(order.total || 0).toLocaleString(
-              "en-IN"
-            ),
-          },
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.log("Status email error:", errorText);
-      return false;
-    }
-
-    console.log("Order status email sent!");
-    return true;
-  } catch (error) {
-    console.log("Email sending error:", error);
-    return false;
-  }
+const COLORS = {
+  primary: "#173F35",
+  secondary: "#47745B",
+  background: "#F6F5F0",
+  white: "#FFFFFF",
+  text: "#24352D",
+  muted: "#849187",
+  border: "#E3E7DF",
+  divider: "#EAE5DA",
+  headerMuted: "#C8D8CA",
 };
 
-// --------------------------------------
-// SEND STATUS UPDATE PUSH NOTIFICATION
-// --------------------------------------
-const sendStatusPushNotification = async (order, newStatus) => {
-  try {
-    if (!order.userId) {
-      console.log("Customer user ID not found.");
-      return false;
-    }
+const SHADOW = Platform.select({
+  ios: {
+    shadowColor: "#0F2D25",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+  },
+  android: {
+    elevation: 3,
+  },
+  default: {},
+});
 
-    // STEP 1: GET CUSTOMER PUSH TOKEN
-    const userRef = doc(db, "users", order.userId);
-    const userSnapshot = await getDoc(userRef);
+export default function OrderHistoryScreen({ user, onBack }) {
+  const currentUid = user?.uid ?? null;
 
-    if (!userSnapshot.exists()) {
-      console.log("Customer account not found.");
-      return false;
-    }
+  // Store orders and loading status together.
+  // This avoids setting loading synchronously inside useEffect.
+  const [ordersState, setOrdersState] = useState(() => ({
+    uid: currentUid,
+    loading: Boolean(currentUid),
+    orders: [],
+  }));
 
-    const userData = userSnapshot.data();
-    const expoPushToken = userData.expoPushToken;
+  // Show loading when the current user changes and their orders
+  // have not been loaded yet.
+  const loading =
+    Boolean(currentUid) &&
+    (ordersState.uid !== currentUid || ordersState.loading);
 
-    if (!expoPushToken) {
-      console.log("Customer push token not found.");
-      return false;
-    }
+  // Prevent showing the previous user's orders after a user change.
+  const orders =
+    ordersState.uid === currentUid
+      ? ordersState.orders
+      : [];
 
-    // STEP 2: SEND THROUGH RENDER SERVER
-    const response = await fetch(
-      "https://califncowaterapp-2.onrender.com/send-notification",
-      {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          expoPushToken,
-          title: "Califnco Water - Order Update",
-          body: `Your order #${order.id.slice(
-            0,
-            8
-          )} is now ${newStatus.toUpperCase()}.`,
-          data: {
-            orderId: order.id,
-            screen: "OrderHistory",
-            status: newStatus,
-          },
-        }),
-      }
-    );
+  /* ------------------------------------------------------------------------ */
+  /*                              FETCH ORDERS                                */
+  /* ------------------------------------------------------------------------ */
 
-    const result = await response.json();
-
-    console.log("Render notification response:", result);
-
-    if (!response.ok || !result.success) {
-      console.log("Push notification failed:", result);
-      return false;
-    }
-
-    console.log(
-      "Order status push notification accepted by Render!"
-    );
-
-    return true;
-  } catch (error) {
-    console.log("Push notification error:", error);
-    return false;
-  }
-};
-
-// --------------------------------------
-// ORDERS COMPONENT
-// --------------------------------------
-function Orders() {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState("");
-  const [updatingId, setUpdatingId] = useState("");
-
-  // --------------------------------------
-  // SORT ORDERS
-  // --------------------------------------
-  const sortOrders = (data) => {
-    return data.sort((a, b) => {
-      const dateA = a.createdAt?.toMillis?.() || 0;
-      const dateB = b.createdAt?.toMillis?.() || 0;
-
-      return dateB - dateA;
-    });
-  };
-
-  // --------------------------------------
-  // LOAD ORDERS
-  // --------------------------------------
-  const loadOrders = async () => {
-    setLoading(true);
-    setMessage("");
-
-    try {
-      const snapshot = await getDocs(collection(db, "orders"));
-
-      const data = snapshot.docs.map((item) => ({
-        id: item.id,
-        ...item.data(),
-      }));
-
-      setOrders(sortOrders(data));
-    } catch (error) {
-      console.log("Orders loading error:", error);
-      setMessage("Could not load orders: " + error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // --------------------------------------
-  // INITIAL LOAD
-  // --------------------------------------
   useEffect(() => {
-    let active = true;
+    if (!currentUid) {
+      return;
+    }
+
+    let isActive = true;
 
     const fetchOrders = async () => {
+      let orderList = [];
+      let fetchError = null;
+
       try {
-        const snapshot = await getDocs(collection(db, "orders"));
+        const ordersQuery = query(
+          collection(db, "orders"),
+          where("userId", "==", currentUid)
+        );
 
-        if (!active) return;
+        const snapshot = await getDocs(ordersQuery);
 
-        const data = snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
+        orderList = snapshot.docs.map((document) => ({
+          id: document.id,
+          ...document.data(),
         }));
 
-        setOrders(sortOrders(data));
-      } catch (error) {
-        console.log("Orders loading error:", error);
+        orderList.sort((a, b) => {
+          const dateA = a.createdAt?.toMillis?.() || 0;
+          const dateB = b.createdAt?.toMillis?.() || 0;
 
-        if (active) {
-          setMessage("Could not load orders: " + error.message);
-        }
+          return dateB - dateA;
+        });
+      } catch (error) {
+        fetchError = error;
+
+        console.log("Order history error:", error);
       } finally {
-        if (active) {
-          setLoading(false);
+        if (isActive) {
+          // State update happens after the asynchronous request.
+          setOrdersState({
+            uid: currentUid,
+            loading: false,
+            orders: orderList,
+          });
+
+          if (fetchError) {
+            Alert.alert(
+              "Error",
+              "Unable to load your orders."
+            );
+          }
         }
       }
     };
@@ -218,892 +132,418 @@ function Orders() {
     fetchOrders();
 
     return () => {
-      active = false;
+      isActive = false;
     };
-  }, []);
+  }, [currentUid]);
 
-  // --------------------------------------
-  // ORDER TYPE
-  // --------------------------------------
-  const isDealerOrder = (order) =>
-    order.role === "dealer" || order.orderType === "bulk";
+  /* ------------------------------------------------------------------------ */
+  /*                              FORMAT DATE                                 */
+  /* ------------------------------------------------------------------------ */
 
-  // --------------------------------------
-  // UPDATE ORDER STATUS + NOTIFICATIONS
-  // --------------------------------------
-  const updateStatus = async (id, newStatus) => {
-    const currentOrder = orders.find((order) => order.id === id);
-
-    if (!currentOrder) return;
-
-    const oldStatus = (
-      currentOrder.status || "pending"
-    ).toLowerCase();
-
-    if (oldStatus === newStatus.toLowerCase()) return;
-
-    setUpdatingId(id);
-    setMessage("");
-
-    try {
-      // STEP 1: UPDATE FIRESTORE
-      const orderRef = doc(db, "orders", id);
-
-      const updateData = {
-        status: newStatus,
-        statusUpdatedAt: serverTimestamp(),
-      };
-
-      if (newStatus === "cancelled") {
-        updateData.cancelledBy = "admin";
-        updateData.cancelledAt = serverTimestamp();
-      }
-
-      await updateDoc(orderRef, updateData);
-
-      // STEP 2: UPDATE LOCAL UI
-      setOrders((previous) =>
-        previous.map((order) =>
-          order.id === id
-            ? {
-                ...order,
-                status: newStatus,
-                ...(newStatus === "cancelled"
-                  ? {
-                      cancelledBy: "admin",
-                    }
-                  : {}),
-              }
-            : order
-        )
-      );
-
-      // STEP 3: SEND EMAIL
-      const emailSent = await sendStatusEmail(
-        currentOrder,
-        newStatus
-      );
-
-      // STEP 4: SEND PUSH NOTIFICATION
-      const notificationSent =
-        await sendStatusPushNotification(
-          currentOrder,
-          newStatus
-        );
-
-      // STEP 5: SHOW RESULT
-      if (emailSent && notificationSent) {
-        setMessage(
-          "Order updated! Email and push notification sent successfully."
-        );
-      } else if (emailSent) {
-        setMessage(
-          "Order updated! Email sent, but push notification could not be sent."
-        );
-      } else if (notificationSent) {
-        setMessage(
-          "Order updated! Push notification sent, but email could not be sent."
-        );
-      } else {
-        setMessage(
-          "Order updated successfully, but email and push notification could not be sent."
-        );
-      }
-    } catch (error) {
-      console.log("Status update error:", error);
-      setMessage("Could not update status: " + error.message);
-    } finally {
-      setUpdatingId("");
-    }
-  };
-
-  // --------------------------------------
-  // FORMAT DATE
-  // --------------------------------------
   const formatDate = (timestamp) => {
-    if (!timestamp?.toDate) return "Date unavailable";
+    if (!timestamp?.toDate) {
+      return "Date unavailable";
+    }
 
-    return timestamp.toDate().toLocaleString("en-IN");
+    return timestamp.toDate().toLocaleDateString("en-IN");
   };
 
-  // --------------------------------------
-  // ORDER STATUS STYLE
-  // --------------------------------------
-  const getStatusStyle = (status) => {
+  /* ------------------------------------------------------------------------ */
+  /*                              STATUS COLOR                                */
+  /* ------------------------------------------------------------------------ */
+
+  const getStatusColor = (status) => {
     switch ((status || "pending").toLowerCase()) {
       case "delivered":
-      case "completed":
-        return styles.delivered;
-
-      case "confirmed":
-        return styles.confirmed;
+        return "#47745B";
 
       case "cancelled":
-      case "rejected":
-        return styles.cancelled;
+        return "#C0392B";
 
-      case "in progress":
-        return styles.inProgress;
+      case "confirmed":
+        return "#2874A6";
 
       default:
-        return styles.pending;
+        return "#C58B32";
     }
   };
 
-  // --------------------------------------
-  // PAYMENT METHOD
-  // --------------------------------------
-  const getPaymentMethod = (order) => {
-    const method = (
-      order.paymentMethod ||
-      order.paymentMode ||
-      ""
-    ).toLowerCase();
+  /* ------------------------------------------------------------------------ */
+  /*                              LOADING                                     */
+  /* ------------------------------------------------------------------------ */
 
-    if (method === "cash_on_delivery" || method === "cod") {
-      return "Cash on Delivery";
-    }
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator
+          size="large"
+          color={COLORS.primary}
+        />
 
-    if (method === "online_demo" || method === "demo") {
-      return "Online Payment (Demo)";
-    }
+        <Text style={styles.loadingText}>
+          Loading your orders...
+        </Text>
+      </View>
+    );
+  }
 
-    if (method) {
-      return method.replace(/_/g, " ");
-    }
+  /* ------------------------------------------------------------------------ */
+  /*                              MAIN UI                                     */
+  /* ------------------------------------------------------------------------ */
 
-    return "Not available";
-  };
-
-  // --------------------------------------
-  // PAYMENT STATUS
-  // --------------------------------------
-  const getPaymentStatus = (order) => {
-    const status = (order.paymentStatus || "").toLowerCase();
-
-    if (status === "paid" || status === "success") {
-      return {
-        label: "PAID",
-        style: styles.paymentPaid,
-      };
-    }
-
-    if (status === "pending" || status === "unpaid") {
-      return {
-        label: "PENDING",
-        style: styles.paymentPending,
-      };
-    }
-
-    if (status === "failed") {
-      return {
-        label: "FAILED",
-        style: styles.paymentFailed,
-      };
-    }
-
-    return {
-      label: "NOT AVAILABLE",
-      style: styles.paymentUnknown,
-    };
-  };
-
-  // --------------------------------------
-  // SUMMARY COUNTS
-  // --------------------------------------
-  const pendingCount = orders.filter(
-    (order) => order.status?.toLowerCase() === "pending"
-  ).length;
-
-  const confirmedCount = orders.filter(
-    (order) => order.status?.toLowerCase() === "confirmed"
-  ).length;
-
-  const deliveredCount = orders.filter(
-    (order) => order.status?.toLowerCase() === "delivered"
-  ).length;
-
-  const cancelledCount = orders.filter(
-    (order) => order.status?.toLowerCase() === "cancelled"
-  ).length;
-
-  const dealerCount = orders.filter(isDealerOrder).length;
-  const customerCount = orders.length - dealerCount;
-
-  const paidCount = orders.filter(
-    (order) => getPaymentStatus(order).label === "PAID"
-  ).length;
-
-  const paymentPendingCount = orders.filter(
-    (order) => getPaymentStatus(order).label === "PENDING"
-  ).length;
-
-  // --------------------------------------
-  // UI
-  // --------------------------------------
   return (
-    <div style={styles.page}>
-      {/* HEADER */}
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.heading}>Orders Management</h1>
-          <p style={styles.subtitle}>
-            Manage customer orders, dealer orders and payments.
-          </p>
-        </div>
-
-        <button
-          style={styles.refreshButton}
-          onClick={loadOrders}
-          disabled={loading}
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+          activeOpacity={0.7}
         >
-          {loading ? "Loading..." : "↻ Refresh Orders"}
-        </button>
-      </div>
+          <Text style={styles.backText}>
+            ← Back
+          </Text>
+        </TouchableOpacity>
 
-      {/* SUMMARY */}
-      <div style={styles.summaryGrid}>
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{orders.length}</span>
-          <span style={styles.summaryLabel}>Total Orders</span>
-        </div>
+        <Text style={styles.heading}>
+          My Orders
+        </Text>
 
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{customerCount}</span>
-          <span style={styles.summaryLabel}>Customer Orders</span>
-        </div>
+        <Text style={styles.subtitle}>
+          Your purchase history
+        </Text>
+      </View>
 
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{dealerCount}</span>
-          <span style={styles.summaryLabel}>Dealer Orders</span>
-        </div>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {!currentUid ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIconWrapper}>
+              <Text style={styles.emptyIcon}>!</Text>
+            </View>
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#B17A28" }}>
-            {pendingCount}
-          </span>
-          <span style={styles.summaryLabel}>Pending Orders</span>
-        </div>
+            <Text style={styles.emptyTitle}>
+              Please Sign In
+            </Text>
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#2455A4" }}>
-            {confirmedCount}
-          </span>
-          <span style={styles.summaryLabel}>Confirmed</span>
-        </div>
+            <Text style={styles.emptyText}>
+              Sign in to view your order history.
+            </Text>
+          </View>
+        ) : orders.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIconWrapper}>
+              <Text style={styles.emptyIcon}>0</Text>
+            </View>
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#287A49" }}>
-            {deliveredCount}
-          </span>
-          <span style={styles.summaryLabel}>Delivered</span>
-        </div>
+            <Text style={styles.emptyTitle}>
+              No Orders Yet
+            </Text>
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#A33D35" }}>
-            {cancelledCount}
-          </span>
-          <span style={styles.summaryLabel}>Cancelled</span>
-        </div>
+            <Text style={styles.emptyText}>
+              Your orders will appear here after checkout.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.countText}>
+              {orders.length}{" "}
+              {orders.length === 1 ? "order" : "orders"}
+            </Text>
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#287A49" }}>
-            {paidCount}
-          </span>
-          <span style={styles.summaryLabel}>Payments Paid</span>
-        </div>
+            {orders.map((order) => {
+              const statusColor = getStatusColor(
+                order.status
+              );
 
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#B17A28" }}>
-            {paymentPendingCount}
-          </span>
-          <span style={styles.summaryLabel}>Payments Pending</span>
-        </div>
-      </div>
-
-      {message && <p style={styles.message}>{message}</p>}
-
-      {/* ORDERS LIST */}
-      {loading && orders.length === 0 ? (
-        <p style={styles.loading}>Loading orders...</p>
-      ) : orders.length === 0 ? (
-        <div style={styles.empty}>
-          <h3>No orders found</h3>
-          <p>Customer and dealer orders will appear here.</p>
-        </div>
-      ) : (
-        <div style={styles.orderGrid}>
-          {orders.map((order) => {
-            const dealer = isDealerOrder(order);
-            const status = (order.status || "pending").toLowerCase();
-            const payment = getPaymentStatus(order);
-
-            return (
-              <div key={order.id} style={styles.orderCard}>
-                {/* CARD HEADER */}
-                <div style={styles.cardHeader}>
-                  <div>
-                    <h3 style={styles.orderHeading}>
+              return (
+                <View
+                  key={order.id}
+                  style={styles.orderCard}
+                >
+                  <View style={styles.orderTop}>
+                    <Text style={styles.orderId}>
                       Order #{order.id.slice(0, 8)}
-                    </h3>
+                    </Text>
 
-                    <span
-                      style={{
-                        ...styles.typeBadge,
-                        ...(dealer
-                          ? styles.dealerBadge
-                          : styles.customerBadge),
-                      }}
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        {
+                          borderColor: statusColor,
+                        },
+                      ]}
                     >
-                      {dealer ? "WHOLESALE / DEALER" : "CUSTOMER ORDER"}
-                    </span>
-                  </div>
+                      <View
+                        style={[
+                          styles.statusDot,
+                          {
+                            backgroundColor: statusColor,
+                          },
+                        ]}
+                      />
 
-                  <span
-                    style={{
-                      ...styles.status,
-                      ...getStatusStyle(status),
-                    }}
-                  >
-                    {status}
-                  </span>
-                </div>
+                      <Text
+                        style={[
+                          styles.status,
+                          {
+                            color: statusColor,
+                          },
+                        ]}
+                      >
+                        {(order.status || "Pending").toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
 
-                {/* CUSTOMER / DEALER DETAILS */}
-                <h4 style={styles.sectionTitle}>
-                  {dealer ? "Dealer Information" : "Customer Information"}
-                </h4>
-
-                <div style={styles.details}>
-                  {dealer ? (
-                    <>
-                      <p>
-                        <strong>Shop Name:</strong>{" "}
-                        {order.dealerName || "Not available"}
-                      </p>
-
-                      <p>
-                        <strong>Contact Person:</strong>{" "}
-                        {order.contactPerson ||
-                          order.customerName ||
-                          order.name ||
-                          "Not available"}
-                      </p>
-                    </>
-                  ) : (
-                    <p>
-                      <strong>Customer:</strong>{" "}
-                      {order.customerName || order.name || "Not available"}
-                    </p>
-                  )}
-
-                  <p>
-                    <strong>Phone:</strong>{" "}
-                    {order.phone || "Not available"}
-                  </p>
-
-                  {(order.customerEmail || order.email) && (
-                    <p>
-                      <strong>Email:</strong>{" "}
-                      {order.customerEmail || order.email}
-                    </p>
-                  )}
-
-                  <p>
-                    <strong>Delivery Address:</strong>{" "}
-                    {order.address || "Not available"}
-                  </p>
-
-                  {dealer && (
-                    <>
-                      <p>
-                        <strong>GST Number:</strong>{" "}
-                        {order.gstNumber || "Not provided"}
-                      </p>
-
-                      {order.orderNotes && (
-                        <p>
-                          <strong>Order Notes:</strong> {order.orderNotes}
-                        </p>
-                      )}
-                    </>
-                  )}
-
-                  <p>
-                    <strong>Order Date:</strong>{" "}
+                  <Text style={styles.date}>
                     {formatDate(order.createdAt)}
-                  </p>
-                </div>
+                  </Text>
 
-                {/* PAYMENT INFORMATION */}
-                <div style={styles.paymentBox}>
-                  <h4 style={styles.paymentHeading}>
-                    Payment Information
-                  </h4>
+                  <View style={styles.divider} />
 
-                  <div style={styles.paymentRow}>
-                    <span>Order Type</span>
-                    <strong>{dealer ? "Dealer" : "Customer"}</strong>
-                  </div>
-
-                  <div style={styles.paymentRow}>
-                    <span>Payment Method</span>
-                    <strong>{getPaymentMethod(order)}</strong>
-                  </div>
-
-                  <div style={styles.paymentRow}>
-                    <span>Payment Status</span>
-                    <span
-                      style={{
-                        ...styles.paymentBadge,
-                        ...payment.style,
-                      }}
-                    >
-                      {payment.label}
-                    </span>
-                  </div>
-
-                  {order.paymentReference && (
-                    <div style={styles.paymentRow}>
-                      <span>Payment Reference</span>
-                      <strong style={styles.reference}>
-                        {order.paymentReference}
-                      </strong>
-                    </div>
-                  )}
-                </div>
-
-                {/* CANCELLATION DETAILS */}
-                {status === "cancelled" && (
-                  <div style={styles.cancellationBox}>
-                    <strong>Order Cancelled</strong>
-
-                    <p>
-                      Cancelled by:{" "}
-                      {order.cancelledBy === "dealer"
-                        ? "Dealer"
-                        : order.cancelledBy === "customer"
-                        ? "Customer"
-                        : "Admin / System"}
-                    </p>
-
-                    {order.cancelledAt && (
-                      <p>
-                        Cancellation Date: {formatDate(order.cancelledAt)}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* PRODUCTS */}
-                <h4 style={styles.sectionTitle}>Ordered Products</h4>
-
-                {(order.items || []).length === 0 ? (
-                  <p style={styles.noItems}>
-                    No product information available.
-                  </p>
-                ) : (
-                  (order.items || []).map((item, index) => (
-                    <div
+                  {(order.items || []).map((item, index) => (
+                    <View
                       key={`${order.id}-${index}`}
-                      style={styles.item}
+                      style={styles.itemRow}
                     >
-                      <div style={styles.itemInfo}>
-                        <strong>{item.name || "Product"}</strong>
+                      <Text style={styles.itemName}>
+                        {item.name || item.title || "Product"}
+                      </Text>
 
-                        <span style={styles.itemMeta}>
-                          {item.category || "General"}
-                        </span>
+                      <Text style={styles.itemQuantity}>
+                        Qty: {item.quantity || 1}
+                      </Text>
+                    </View>
+                  ))}
 
-                        <span style={styles.itemMeta}>
-                          Quantity: {item.quantity || 1}
-                        </span>
-                      </div>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>
+                      Total Amount
+                    </Text>
 
-                      <strong style={styles.itemPrice}>
-                        ₹
-                        {(
-                          (Number(item.price) || 0) *
-                          (Number(item.quantity) || 1)
-                        ).toLocaleString("en-IN")}
-                      </strong>
-                    </div>
-                  ))
-                )}
-
-                {/* ORDER TOTAL */}
-                <div style={styles.totalBox}>
-                  <span>Order Total</span>
-
-                  <strong>
-                    ₹{Number(order.total || 0).toLocaleString("en-IN")}
-                  </strong>
-                </div>
-
-                {/* ADMIN STATUS */}
-                <div style={styles.statusSection}>
-                  <label style={styles.label}>
-                    Manage Order Status
-                  </label>
-
-                  <select
-                    style={styles.select}
-                    value={status}
-                    disabled={updatingId === order.id}
-                    onChange={(e) =>
-                      updateStatus(order.id, e.target.value)
-                    }
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="confirmed">Confirmed</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-
-                  {updatingId === order.id && (
-                    <p style={styles.updating}>
-                      Updating status and sending notifications...
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+                    <Text style={styles.totalAmount}>
+                      ₹
+                      {Number(
+                        order.total || 0
+                      ).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
-// --------------------------------------
-// STYLES
-// --------------------------------------
-const styles = {
-  page: {
-    padding: "25px 5% 45px",
-    background: "#F5F0E5",
-    minHeight: "100vh",
-    fontFamily: "Arial, sans-serif",
-    color: "#24352D",
-    boxSizing: "border-box",
+/* -------------------------------------------------------------------------- */
+/*                                   STYLES                                   */
+/* -------------------------------------------------------------------------- */
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
   },
 
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
+  center: {
+    flex: 1,
+    justifyContent: "center",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: 15,
-    marginBottom: 25,
+    backgroundColor: COLORS.background,
+  },
+
+  loadingText: {
+    marginTop: 12,
+    color: COLORS.primary,
+    fontWeight: "600",
+  },
+
+  /* Header */
+  header: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 22,
+    paddingTop: 48,
+    paddingBottom: 26,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    ...SHADOW,
+  },
+
+  backButton: {
+    alignSelf: "flex-start",
+    marginBottom: 18,
+    paddingVertical: 4,
+  },
+
+  backText: {
+    color: COLORS.headerMuted,
+    fontSize: 15,
+    fontWeight: "600",
   },
 
   heading: {
-    color: "#173F35",
-    fontSize: "clamp(28px, 4vw, 36px)",
-    margin: "0 0 8px",
+    fontSize: 26,
+    fontWeight: "800",
+    color: COLORS.white,
   },
 
   subtitle: {
-    color: "#849187",
-    margin: 0,
-    lineHeight: 1.5,
-  },
-
-  refreshButton: {
-    background: "#173F35",
-    color: "white",
-    padding: "12px 20px",
-    border: "none",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: "bold",
-  },
-
-  summaryGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-    gap: 14,
-    marginBottom: 25,
-  },
-
-  summaryCard: {
-    background: "white",
-    padding: "18px 12px",
-    borderRadius: 12,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 7,
-  },
-
-  summaryNumber: {
-    color: "#173F35",
-    fontSize: 25,
-    fontWeight: "900",
-  },
-
-  summaryLabel: {
-    color: "#849187",
-    fontSize: 12,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  message: {
-    color: "#47745B",
-    fontWeight: "bold",
-    marginBottom: 18,
-  },
-
-  loading: {
-    color: "#47745B",
-    padding: 20,
-  },
-
-  empty: {
-    textAlign: "center",
-    background: "white",
-    padding: 40,
-    borderRadius: 12,
-  },
-
-  orderGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-    gap: 20,
-    alignItems: "stretch",
-  },
-
-  orderCard: {
-    background: "white",
-    padding: 22,
-    borderRadius: 14,
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-    display: "flex",
-    flexDirection: "column",
-    boxSizing: "border-box",
-    minWidth: 0,
-  },
-
-  cardHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-    flexWrap: "wrap",
-    borderBottom: "1px solid #E5EAE5",
-    paddingBottom: 15,
-  },
-
-  orderHeading: {
-    color: "#173F35",
-    margin: "0 0 9px",
-    fontSize: 17,
-  },
-
-  typeBadge: {
-    display: "inline-block",
-    padding: "5px 9px",
-    borderRadius: 5,
-    fontSize: 10,
-    fontWeight: "bold",
-    letterSpacing: 0.4,
-  },
-
-  dealerBadge: {
-    background: "#E1ECFF",
-    color: "#2455A4",
-  },
-
-  customerBadge: {
-    background: "#E7F0E8",
-    color: "#173F35",
-  },
-
-  status: {
-    padding: "6px 12px",
-    borderRadius: 20,
-    fontSize: 12,
-    fontWeight: "bold",
-    textTransform: "capitalize",
-  },
-
-  pending: {
-    background: "#FFF2D9",
-    color: "#9A6700",
-  },
-
-  confirmed: {
-    background: "#E1ECFF",
-    color: "#2455A4",
-  },
-
-  delivered: {
-    background: "#E7F0E8",
-    color: "#173F35",
-  },
-
-  cancelled: {
-    background: "#FBE5E3",
-    color: "#A33D35",
-  },
-
-  inProgress: {
-    background: "#F0E7FF",
-    color: "#7042A0",
-  },
-
-  sectionTitle: {
-    color: "#173F35",
-    marginTop: 18,
-    marginBottom: 10,
-    fontSize: 14,
-  },
-
-  details: {
-    lineHeight: 1.6,
-    overflowWrap: "anywhere",
+    color: COLORS.headerMuted,
+    marginTop: 5,
     fontSize: 13,
   },
 
-  paymentBox: {
-    background: "#F5F8F4",
-    border: "1px solid #DFE8DE",
-    borderRadius: 10,
-    padding: 14,
+  /* Content */
+  content: {
+    padding: 18,
+    paddingBottom: 35,
+  },
+
+  countText: {
+    color: COLORS.muted,
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 12,
+    letterSpacing: 0.3,
+  },
+
+  /* Empty state */
+  empty: {
+    alignItems: "center",
+    marginTop: 80,
+    paddingHorizontal: 20,
+  },
+
+  emptyIconWrapper: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#E5EBDD",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  emptyIcon: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.secondary,
+  },
+
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: COLORS.primary,
     marginTop: 16,
   },
 
-  paymentHeading: {
-    color: "#173F35",
-    fontSize: 14,
-    margin: "0 0 12px",
+  emptyText: {
+    color: COLORS.muted,
+    marginTop: 8,
+    textAlign: "center",
+    lineHeight: 20,
   },
 
-  paymentRow: {
-    display: "flex",
+  /* Order card */
+  orderCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
+  },
+
+  orderTop: {
+    flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-    padding: "7px 0",
-    borderBottom: "1px solid #E5EAE5",
-    fontSize: 12,
   },
 
-  paymentBadge: {
-    padding: "5px 9px",
-    borderRadius: 5,
-    fontWeight: "bold",
-    fontSize: 10,
-  },
-
-  paymentPaid: {
-    background: "#DDF3E3",
-    color: "#287A49",
-  },
-
-  paymentPending: {
-    background: "#FFF2D9",
-    color: "#9A6700",
-  },
-
-  paymentFailed: {
-    background: "#FBE5E3",
-    color: "#A33D35",
-  },
-
-  paymentUnknown: {
-    background: "#EAEDEA",
-    color: "#647067",
-  },
-
-  reference: {
-    overflowWrap: "anywhere",
-    textAlign: "right",
-  },
-
-  cancellationBox: {
-    background: "#FFF4F2",
-    border: "1px solid #F0D4D0",
-    borderRadius: 9,
-    padding: 12,
-    marginTop: 12,
-    color: "#A33D35",
-    fontSize: 12,
-  },
-
-  item: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-    padding: "11px 0",
-    borderBottom: "1px solid #EDF0ED",
-  },
-
-  itemInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    minWidth: 0,
-    fontSize: 13,
-  },
-
-  itemMeta: {
-    color: "#849187",
-    fontSize: 11,
-  },
-
-  itemPrice: {
-    color: "#47745B",
-    whiteSpace: "nowrap",
-    fontSize: 13,
-  },
-
-  noItems: {
-    color: "#849187",
-    fontSize: 12,
-  },
-
-  totalBox: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderTop: "1px solid #E5EBDD",
-    paddingTop: 16,
-    marginTop: 15,
-    color: "#173F35",
-    fontWeight: "bold",
+  orderId: {
+    fontWeight: "800",
+    color: COLORS.primary,
     fontSize: 15,
   },
 
-  statusSection: {
-    marginTop: "auto",
-    paddingTop: 20,
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    borderWidth: 1,
   },
 
-  label: {
-    display: "block",
-    fontWeight: "bold",
-    marginBottom: 9,
-    fontSize: 13,
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
   },
 
-  select: {
-    width: "100%",
-    padding: 12,
-    border: "1px solid #D9E1D9",
-    borderRadius: 8,
-    background: "white",
-    cursor: "pointer",
-    boxSizing: "border-box",
+  status: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
   },
 
-  updating: {
-    color: "#47745B",
+  date: {
+    color: COLORS.muted,
+    marginTop: 8,
     fontSize: 12,
   },
-};
 
-export default Orders;
+  divider: {
+    height: 1,
+    backgroundColor: COLORS.divider,
+    marginVertical: 14,
+  },
+
+  itemRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+
+  itemName: {
+    color: COLORS.text,
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  itemQuantity: {
+    color: COLORS.muted,
+    marginLeft: 10,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+
+  totalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
+    paddingTop: 13,
+    marginTop: 5,
+  },
+
+  totalLabel: {
+    fontWeight: "700",
+    color: COLORS.primary,
+    fontSize: 14,
+  },
+
+  totalAmount: {
+    fontWeight: "900",
+    color: COLORS.secondary,
+    fontSize: 18,
+  },
+});

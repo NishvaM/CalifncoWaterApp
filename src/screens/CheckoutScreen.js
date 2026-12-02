@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
 } from "react-native";
 
+import RazorpayCheckout from "react-native-razorpay";
+
 import {
   collection,
   addDoc,
@@ -31,6 +33,12 @@ const COLORS = {
   muted: "#849187",
 };
 
+const API_BASE_URL =
+  "https://califncowaterapp-2.onrender.com";
+
+const RAZORPAY_KEY_ID =
+  process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID;
+
 // EMAILJS CONFIGURATION
 const EMAILJS_SERVICE_ID = "service_6ci2loi";
 const EMAILJS_TEMPLATE_ID = "template_rwctzus";
@@ -47,7 +55,6 @@ export default function CheckoutScreen({
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
 
-  // MAP LOCATION
   const [deliveryLocation, setDeliveryLocation] =
     useState(null);
 
@@ -124,7 +131,6 @@ export default function CheckoutScreen({
       }
 
       const userRef = doc(db, "users", user.uid);
-
       const userSnapshot = await getDoc(userRef);
 
       if (!userSnapshot.exists()) {
@@ -132,16 +138,14 @@ export default function CheckoutScreen({
       }
 
       const userData = userSnapshot.data();
-
       const pushToken = userData.expoPushToken;
 
       if (!pushToken) {
         throw new Error("Customer push token not found.");
       }
 
-      // SEND THROUGH YOUR RENDER NOTIFICATION SERVER
       const response = await fetch(
-        "https://califncowaterapp-2.onrender.com/send-notification",
+        `${API_BASE_URL}/send-notification`,
         {
           method: "POST",
           headers: {
@@ -150,13 +154,10 @@ export default function CheckoutScreen({
           },
           body: JSON.stringify({
             expoPushToken: pushToken,
-
             title: "Califnco Water 💧",
-
             body: `Your order #${orderId} has been placed successfully. Total: ₹${amount.toLocaleString("en-IN")}`,
-
             data: {
-              orderId: orderId,
+              orderId,
               screen: "OrderHistory",
             },
           }),
@@ -188,10 +189,14 @@ export default function CheckoutScreen({
   };
 
   // --------------------------------
-  // SAVE ORDER AND SEND NOTIFICATIONS
+  // SAVE ORDER IN FIRESTORE
   // --------------------------------
 
-  const saveOrder = async (paymentStatus, method) => {
+  const saveOrder = async (
+    paymentStatus,
+    method,
+    paymentDetails = {}
+  ) => {
     try {
       setLoading(true);
 
@@ -201,7 +206,6 @@ export default function CheckoutScreen({
         category: item.category,
         price: Number(item.price),
         quantity: item.quantity,
-
         subtotal:
           Number(item.price) * item.quantity,
       }));
@@ -210,42 +214,40 @@ export default function CheckoutScreen({
         userId: user.uid,
 
         customerName: name.trim(),
-
         customerEmail: user.email || "",
-
         phone: phone.trim(),
 
         address: address.trim(),
 
-        // SELECTED MAP LOCATION
-        deliveryLocation: deliveryLocation
-          ? {
-              latitude: deliveryLocation.latitude,
-              longitude: deliveryLocation.longitude,
-            }
-          : null,
+        deliveryLocation: {
+          address: deliveryLocation.address,
+          latitude: deliveryLocation.latitude,
+          longitude: deliveryLocation.longitude,
+        },
 
         notes: notes.trim(),
 
         items: orderItems,
-
         total,
 
         status: "pending",
 
         paymentMethod: method,
-
         paymentStatus,
 
         paymentMode:
-          method === "online_demo"
-            ? "demo"
+          method === "online_razorpay"
+            ? "online"
             : "cash_on_delivery",
 
         paymentReference:
-          method === "online_demo"
-            ? `DEMO-${Date.now()}`
-            : "",
+          paymentDetails.razorpay_payment_id || "",
+
+        razorpayOrderId:
+          paymentDetails.razorpay_order_id || "",
+
+        razorpayPaymentId:
+          paymentDetails.razorpay_payment_id || "",
 
         createdAt: serverTimestamp(),
       };
@@ -289,12 +291,11 @@ export default function CheckoutScreen({
 
       const paymentText =
         paymentStatus === "paid"
-          ? "Successful (Demo)"
+          ? "Successful (Razorpay)"
           : "Cash on Delivery";
 
       Alert.alert(
         "Order Placed Successfully!",
-
         `Your order ID is:\n${orderRef.id}\n\nPayment: ${paymentText}\n\n${
           emailSent
             ? "Confirmation email sent successfully!"
@@ -304,7 +305,6 @@ export default function CheckoutScreen({
             ? "Push notification sent successfully!"
             : "Push notification could not be sent."
         }`,
-
         [
           {
             text: "Continue",
@@ -316,9 +316,12 @@ export default function CheckoutScreen({
       console.log("Order Error:", error);
 
       Alert.alert(
-        "Order Failed",
-        error.message ||
-          "Unable to place your order. Please try again."
+        "Order Saving Failed",
+        paymentStatus === "paid"
+          ? "Your payment may have been successful, but the order could not be saved. Please contact Califnco support and provide your Razorpay payment ID:\n\n" +
+              (paymentDetails.razorpay_payment_id || "Unavailable")
+          : error.message ||
+              "Unable to place your order. Please try again."
       );
     } finally {
       setLoading(false);
@@ -326,10 +329,10 @@ export default function CheckoutScreen({
   };
 
   // --------------------------------
-  // VALIDATE AND PLACE ORDER
+  // VALIDATE CUSTOMER DETAILS
   // --------------------------------
 
-  const placeOrder = () => {
+  const validateCheckout = () => {
     if (
       !name.trim() ||
       !phone.trim() ||
@@ -340,7 +343,7 @@ export default function CheckoutScreen({
         "Please fill in all required fields."
       );
 
-      return;
+      return false;
     }
 
     if (!/^[0-9]{10}$/.test(phone.trim())) {
@@ -349,7 +352,20 @@ export default function CheckoutScreen({
         "Enter a valid 10-digit phone number."
       );
 
-      return;
+      return false;
+    }
+
+    if (
+      !deliveryLocation ||
+      deliveryLocation.latitude == null ||
+      deliveryLocation.longitude == null
+    ) {
+      Alert.alert(
+        "Select Delivery Location",
+        "Please select your delivery location on the map before placing your order."
+      );
+
+      return false;
     }
 
     if (!cart.length) {
@@ -358,7 +374,7 @@ export default function CheckoutScreen({
         "Please add products before checkout."
       );
 
-      return;
+      return false;
     }
 
     if (!user?.uid) {
@@ -367,47 +383,195 @@ export default function CheckoutScreen({
         "Please log in before placing an order."
       );
 
+      return false;
+    }
+
+    if (!Number.isFinite(total) || total <= 0) {
+      Alert.alert(
+        "Invalid Amount",
+        "The order total is invalid."
+      );
+
+      return false;
+    }
+
+    return true;
+  };
+
+  // --------------------------------
+  // RAZORPAY PAYMENT
+  // --------------------------------
+
+  const handleRazorpayPayment = async () => {
+    if (!RAZORPAY_KEY_ID) {
+      Alert.alert(
+        "Razorpay Configuration Missing",
+        "Please add EXPO_PUBLIC_RAZORPAY_KEY_ID to your Expo .env file and rebuild the app."
+      );
+
       return;
     }
+
+    try {
+      setLoading(true);
+
+      // CREATE RAZORPAY ORDER ON YOUR RENDER BACKEND
+      const createResponse = await fetch(
+        `${API_BASE_URL}/create-razorpay-order`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            amount: Math.round(total * 100),
+            receipt: `customer_${user.uid}_${Date.now()}`,
+          }),
+        }
+      );
+
+      const createResult = await createResponse.json();
+
+      if (!createResponse.ok || !createResult.success) {
+        throw new Error(
+          createResult.message ||
+            "Unable to create Razorpay order."
+        );
+      }
+
+      const razorpayOrder = createResult.order;
+
+      if (!razorpayOrder?.id) {
+        throw new Error(
+          "Razorpay order ID was not returned by the backend."
+        );
+      }
+
+      // OPEN RAZORPAY CHECKOUT
+      const paymentResult =
+        await RazorpayCheckout.open({
+          key:
+            createResult.keyId ||
+            RAZORPAY_KEY_ID,
+
+          order_id: razorpayOrder.id,
+
+          amount: razorpayOrder.amount,
+
+          currency:
+            razorpayOrder.currency || "INR",
+
+          name: "CALIFNCO WATER",
+
+          description: "Customer Order Payment",
+
+          prefill: {
+            name: name.trim(),
+            email: user.email || "",
+            contact: phone.trim(),
+          },
+
+          theme: {
+            color: COLORS.primary,
+          },
+        });
+
+      const paymentId =
+        paymentResult.razorpay_payment_id;
+
+      const razorpayOrderId =
+        paymentResult.razorpay_order_id;
+
+      const signature =
+        paymentResult.razorpay_signature;
+
+      if (
+        !paymentId ||
+        !razorpayOrderId ||
+        !signature
+      ) {
+        throw new Error(
+          "Payment details were not returned by Razorpay."
+        );
+      }
+
+      // VERIFY PAYMENT ON YOUR BACKEND
+      const verifyResponse = await fetch(
+        `${API_BASE_URL}/verify-razorpay-payment`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: paymentId,
+            razorpay_signature: signature,
+          }),
+        }
+      );
+
+      const verifyResult = await verifyResponse.json();
+
+      if (
+        !verifyResponse.ok ||
+        !verifyResult.verified
+      ) {
+        throw new Error(
+          verifyResult.message ||
+            "Payment verification failed. Please contact support if money was deducted."
+        );
+      }
+
+      // PAYMENT VERIFIED: SAVE ORDER AS PAID
+      setLoading(false);
+
+      await saveOrder("paid", "online_razorpay", {
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: paymentId,
+      });
+    } catch (error) {
+      console.log("Razorpay Payment Error:", error);
+
+      const errorMessage =
+        error?.description ||
+        error?.message ||
+        "Payment was cancelled or failed.";
+
+      Alert.alert(
+        "Payment Not Completed",
+        errorMessage
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --------------------------------
+  // PLACE ORDER
+  // --------------------------------
+
+  const placeOrder = async () => {
+    if (loading) return;
+
+    if (!validateCheckout()) return;
 
     // CASH ON DELIVERY
     if (paymentMethod === "cash_on_delivery") {
-      saveOrder("pending", "cash_on_delivery");
+      await saveOrder(
+        "pending",
+        "cash_on_delivery"
+      );
+
       return;
     }
 
-    // DEMO ONLINE PAYMENT
-    Alert.alert(
-      "Demo Online Payment",
-
-      `Amount: ₹${total.toLocaleString("en-IN")}\n\nThis is a simulated payment. No real money will be charged.`,
-
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-
-        {
-          text: "Simulate Failure",
-          style: "destructive",
-
-          onPress: () => {
-            Alert.alert(
-              "Payment Failed",
-              "Demo payment was unsuccessful. Your order has not been placed."
-            );
-          },
-        },
-
-        {
-          text: "Simulate Success",
-
-          onPress: () =>
-            saveOrder("paid", "online_demo"),
-        },
-      ]
-    );
+    // RAZORPAY ONLINE PAYMENT
+    if (paymentMethod === "online_razorpay") {
+      await handleRazorpayPayment();
+    }
   };
 
   // --------------------------------
@@ -476,23 +640,44 @@ export default function CheckoutScreen({
           placeholder="House name, street, city, PIN code"
           multiline
           value={address}
-          onChangeText={setAddress}
+          onChangeText={(text) => {
+            setAddress(text);
+            setDeliveryLocation(null);
+          }}
         />
 
         {/* MAP LOCATION PICKER */}
 
+        <Text style={styles.label}>
+          Select Delivery Location on Map *
+        </Text>
+
         <MapPicker
           onLocationSelect={(location) => {
-            setAddress(location.address);
+            if (
+              !location ||
+              location.latitude == null ||
+              location.longitude == null
+            ) {
+              Alert.alert(
+                "Invalid Location",
+                "Please select a valid location on the map."
+              );
+
+              return;
+            }
+
+            setAddress(location.address || "");
 
             setDeliveryLocation({
+              address: location.address || "",
               latitude: location.latitude,
               longitude: location.longitude,
             });
 
             Alert.alert(
               "Location Selected",
-              "Your delivery address has been filled using the selected map location."
+              "Your delivery location has been selected successfully."
             );
           }}
         />
@@ -504,13 +689,25 @@ export default function CheckoutScreen({
             </Text>
 
             <Text style={styles.coordinatesText}>
-              Latitude: {deliveryLocation.latitude.toFixed(6)}
+              {deliveryLocation.address}
             </Text>
 
             <Text style={styles.coordinatesText}>
-              Longitude: {deliveryLocation.longitude.toFixed(6)}
+              Latitude:{" "}
+              {deliveryLocation.latitude.toFixed(6)}
+            </Text>
+
+            <Text style={styles.coordinatesText}>
+              Longitude:{" "}
+              {deliveryLocation.longitude.toFixed(6)}
             </Text>
           </View>
+        )}
+
+        {!deliveryLocation && (
+          <Text style={styles.locationWarning}>
+            Please select your delivery location on the map.
+          </Text>
         )}
 
         <Text style={styles.label}>
@@ -535,6 +732,8 @@ export default function CheckoutScreen({
         <Text style={styles.sectionTitle}>
           Payment Method
         </Text>
+
+        {/* CASH ON DELIVERY */}
 
         <TouchableOpacity
           style={[
@@ -567,29 +766,31 @@ export default function CheckoutScreen({
           </Text>
         </TouchableOpacity>
 
+        {/* RAZORPAY ONLINE PAYMENT */}
+
         <TouchableOpacity
           style={[
             styles.paymentOption,
-            paymentMethod === "online_demo" &&
+            paymentMethod === "online_razorpay" &&
               styles.selectedPayment,
           ]}
           onPress={() =>
-            setPaymentMethod("online_demo")
+            setPaymentMethod("online_razorpay")
           }
         >
           <View style={styles.radioOuter}>
-            {paymentMethod === "online_demo" && (
+            {paymentMethod === "online_razorpay" && (
               <View style={styles.radioInner} />
             )}
           </View>
 
           <View style={{ flex: 1 }}>
             <Text style={styles.paymentTitle}>
-              Online Payment
+              Online Payment (Razorpay)
             </Text>
 
             <Text style={styles.paymentDescription}>
-              Simulate an online payment.
+              Pay securely using UPI, cards or net banking.
             </Text>
           </View>
 
@@ -598,12 +799,11 @@ export default function CheckoutScreen({
           </Text>
         </TouchableOpacity>
 
-        {paymentMethod === "online_demo" && (
+        {paymentMethod === "online_razorpay" && (
           <View style={styles.demoNotice}>
             <Text style={styles.demoNoticeText}>
-              DEMO MODE: No real payment is processed.
-              You can simulate a successful or failed
-              payment.
+              Razorpay Test Mode: Use your test payment
+              details. No real money will be charged.
             </Text>
           </View>
         )}
@@ -665,16 +865,15 @@ export default function CheckoutScreen({
           <ActivityIndicator color="#FFFFFF" />
         ) : (
           <Text style={styles.orderButtonText}>
-            {paymentMethod === "online_demo"
-              ? "Continue to Demo Payment"
+            {paymentMethod === "online_razorpay"
+              ? `Pay ₹${total.toLocaleString("en-IN")} with Razorpay`
               : "Place Order"}
           </Text>
         )}
       </TouchableOpacity>
 
       <Text style={styles.footer}>
-        Online payments are currently simulated
-        for demonstration purposes.
+        Online payments are securely processed by Razorpay.
       </Text>
     </ScrollView>
   );
@@ -767,6 +966,12 @@ const styles = StyleSheet.create({
     color: COLORS.secondary,
     fontSize: 12,
     marginTop: 3,
+  },
+
+  locationWarning: {
+    color: "#A35B18",
+    fontSize: 12,
+    marginTop: 8,
   },
 
   paymentOption: {

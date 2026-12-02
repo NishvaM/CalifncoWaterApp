@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import {
   View,
@@ -9,6 +8,9 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  StatusBar,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -21,6 +23,9 @@ const COLORS = {
   white: "#FFFFFF",
   text: "#24352D",
   muted: "#849187",
+  border: "#E4E0D3",
+  selectedBg: "#E6EFE4",
+  subtle: "#D9E5D9",
 };
 
 export default function ServiceBookingScreen({ user, onBack }) {
@@ -31,6 +36,7 @@ export default function ServiceBookingScreen({ user, onBack }) {
   const [date, setDate] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [focusedField, setFocusedField] = useState(null);
 
   const serviceTypes = [
     "Maintenance",
@@ -78,11 +84,33 @@ export default function ServiceBookingScreen({ user, onBack }) {
     }
   };
 
+  const inputStyle = (field, extra) => [
+    styles.input,
+    focusedField === field && styles.inputFocused,
+    extra,
+  ];
+
+  const focusProps = (field) => ({
+    onFocus: () => setFocusedField(field),
+    onBlur: () => setFocusedField(null),
+  });
+
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity
+          onPress={onBack}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Text style={styles.backText}>‹ Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Book a Service</Text>
         <Text style={styles.headerSubtitle}>
@@ -90,82 +118,110 @@ export default function ServiceBookingScreen({ user, onBack }) {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>Customer Details</Text>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Customer details */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Customer Details</Text>
 
-        <Text style={styles.label}>Full Name *</Text>
-        <TextInput
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="Enter your name"
-        />
+          <Text style={styles.label}>Full Name *</Text>
+          <TextInput
+            style={inputStyle("name")}
+            value={name}
+            onChangeText={setName}
+            placeholder="Enter your name"
+            placeholderTextColor={COLORS.muted}
+            {...focusProps("name")}
+          />
 
-        <Text style={styles.label}>Phone Number *</Text>
-        <TextInput
-          style={styles.input}
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="10-digit mobile number"
-          keyboardType="phone-pad"
-          maxLength={10}
-        />
+          <Text style={styles.label}>Phone Number *</Text>
+          <TextInput
+            style={inputStyle("phone")}
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="10-digit mobile number"
+            placeholderTextColor={COLORS.muted}
+            keyboardType="phone-pad"
+            maxLength={10}
+            {...focusProps("phone")}
+          />
 
-        <Text style={styles.label}>Service Address *</Text>
-        <TextInput
-          style={[styles.input, styles.multiline]}
-          value={address}
-          onChangeText={setAddress}
-          placeholder="Enter complete address"
-          multiline
-        />
+          <Text style={styles.label}>Service Address *</Text>
+          <TextInput
+            style={inputStyle("address", styles.multiline)}
+            value={address}
+            onChangeText={setAddress}
+            placeholder="Enter complete address"
+            placeholderTextColor={COLORS.muted}
+            multiline
+            {...focusProps("address")}
+          />
+        </View>
 
-        <Text style={styles.sectionTitle}>Service Information</Text>
+        {/* Service information */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Service Information</Text>
 
-        <Text style={styles.label}>Service Type *</Text>
+          <Text style={styles.label}>Service Type *</Text>
 
-        {serviceTypes.map((type) => (
-          <TouchableOpacity
-            key={type}
-            style={[
-              styles.option,
-              serviceType === type && styles.selectedOption,
-            ]}
-            onPress={() => setServiceType(type)}
-          >
-            <Text
-              style={[
-                styles.optionText,
-                serviceType === type && styles.selectedOptionText,
-              ]}
-            >
-              {serviceType === type ? "●  " : "○  "}
-              {type}
-            </Text>
-          </TouchableOpacity>
-        ))}
+          {serviceTypes.map((type) => {
+            const selected = serviceType === type;
+            return (
+              <TouchableOpacity
+                key={type}
+                style={[styles.option, selected && styles.selectedOption]}
+                onPress={() => setServiceType(type)}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <View style={[styles.radio, selected && styles.radioSelected]}>
+                  {selected && <View style={styles.radioDot} />}
+                </View>
+                <Text
+                  style={[
+                    styles.optionText,
+                    selected && styles.selectedOptionText,
+                  ]}
+                >
+                  {type}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
 
-        <Text style={styles.label}>Preferred Date *</Text>
-        <TextInput
-          style={styles.input}
-          value={date}
-          onChangeText={setDate}
-          placeholder="DD/MM/YYYY"
-        />
+          <Text style={styles.label}>Preferred Date *</Text>
+          <TextInput
+            style={inputStyle("date")}
+            value={date}
+            onChangeText={setDate}
+            placeholder="DD/MM/YYYY"
+            placeholderTextColor={COLORS.muted}
+            {...focusProps("date")}
+          />
 
-        <Text style={styles.label}>Additional Details</Text>
-        <TextInput
-          style={[styles.input, styles.multiline]}
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Describe the issue (optional)"
-          multiline
-        />
+          <Text style={styles.label}>Additional Details</Text>
+          <TextInput
+            style={inputStyle("description", styles.multiline)}
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Describe the issue (optional)"
+            placeholderTextColor={COLORS.muted}
+            multiline
+            {...focusProps("description")}
+          />
+        </View>
 
         <TouchableOpacity
-          style={styles.submitButton}
+          style={[styles.submitButton, saving && styles.submitButtonDisabled]}
           onPress={submitBooking}
           disabled={saving}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Submit booking"
         >
           {saving ? (
             <ActivityIndicator color={COLORS.white} />
@@ -174,7 +230,7 @@ export default function ServiceBookingScreen({ user, onBack }) {
           )}
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -183,82 +239,152 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.cream,
   },
+
+  /* Header */
   header: {
     backgroundColor: COLORS.primary,
-    padding: 22,
+    paddingHorizontal: 22,
     paddingTop: 50,
+    paddingBottom: 26,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   backText: {
     color: COLORS.white,
-    fontSize: 15,
+    fontSize: 16,
+    fontWeight: "600",
     marginBottom: 18,
   },
   headerTitle: {
     color: COLORS.white,
-    fontSize: 25,
+    fontSize: 26,
     fontWeight: "800",
+    letterSpacing: 0.3,
   },
   headerSubtitle: {
-    color: "#D9E5D9",
-    marginTop: 7,
+    color: COLORS.subtle,
+    fontSize: 14,
+    marginTop: 6,
   },
+
+  /* Content */
   content: {
     padding: 20,
     paddingBottom: 40,
+  },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 20,
+    marginBottom: 16,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   sectionTitle: {
     color: COLORS.primary,
     fontSize: 18,
     fontWeight: "800",
-    marginTop: 15,
-    marginBottom: 15,
+    marginBottom: 4,
   },
   label: {
     color: COLORS.text,
     fontWeight: "700",
+    fontSize: 12,
+    letterSpacing: 0.4,
     marginBottom: 8,
-    marginTop: 13,
+    marginTop: 16,
   },
+
+  /* Inputs */
   input: {
-    backgroundColor: COLORS.white,
-    borderRadius: 10,
-    padding: 14,
+    backgroundColor: "#F8F5EC",
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     color: COLORS.text,
     fontSize: 14,
   },
+  inputFocused: {
+    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.white,
+  },
   multiline: {
-    minHeight: 85,
+    minHeight: 92,
     textAlignVertical: "top",
   },
+
+  /* Service type options */
   option: {
-    backgroundColor: COLORS.white,
-    padding: 14,
-    borderRadius: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8F5EC",
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
     marginBottom: 9,
   },
   selectedOption: {
-    backgroundColor: "#DCE8DB",
-    borderWidth: 1,
+    backgroundColor: COLORS.selectedBg,
     borderColor: COLORS.secondary,
+  },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.muted,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  radioSelected: {
+    borderColor: COLORS.primary,
+  },
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.primary,
   },
   optionText: {
     color: COLORS.text,
     fontWeight: "600",
+    fontSize: 14,
   },
   selectedOptionText: {
     color: COLORS.primary,
     fontWeight: "800",
   },
+
+  /* Submit */
   submitButton: {
     backgroundColor: COLORS.primary,
-    padding: 16,
-    borderRadius: 10,
+    paddingVertical: 16,
+    borderRadius: 12,
     alignItems: "center",
-    marginTop: 25,
+    marginTop: 8,
+    elevation: 2,
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
   submitText: {
     color: COLORS.white,
     fontWeight: "800",
     fontSize: 15,
+    letterSpacing: 0.5,
   },
 });

@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   collection,
@@ -175,74 +174,78 @@ function Services() {
     (item) => item.status === "cancelled"
   ).length;
 
+  // Styling only: pick the message tone (does not affect behaviour)
+  const isError = /^could not|failed|already closed/i.test(message);
+
   return (
-    <div style={styles.page}>
+    <div className="sv">
+      <style>{css}</style>
+
       {/* Header */}
-      <div style={styles.header}>
+      <header className="sv-header">
         <div>
-          <h1 style={styles.heading}>Service Management</h1>
-          <p style={styles.subtitle}>
-            View and manage customer service requests.
-          </p>
+          <h1>Service Management</h1>
+          <p>View and manage customer service requests.</p>
         </div>
 
         <button
-          style={styles.refreshButton}
+          className="sv-btn sv-btn-primary sv-refresh"
           onClick={loadRequests}
           disabled={loading}
         >
           {loading ? "Loading..." : "Refresh"}
         </button>
-      </div>
+      </header>
 
       {/* Statistics */}
-      <div style={styles.statsGrid}>
-        <div style={styles.statCard}>
-          <h2>{requests.length}</h2>
+      <div className="sv-stats">
+        <div className="sv-stat">
           <p>Total Requests</p>
+          <h2>{requests.length}</h2>
         </div>
 
-        <div style={styles.statCard}>
-          <h2>{pending}</h2>
+        <div className="sv-stat s-pending">
           <p>Pending</p>
+          <h2>{pending}</h2>
         </div>
 
-        <div style={styles.statCard}>
-          <h2>{inProgress}</h2>
+        <div className="sv-stat s-progress">
           <p>In Progress</p>
+          <h2>{inProgress}</h2>
         </div>
 
-        <div style={styles.statCard}>
-          <h2>{completed}</h2>
+        <div className="sv-stat s-completed">
           <p>Completed</p>
+          <h2>{completed}</h2>
         </div>
 
-        <div style={styles.statCard}>
-          <h2>{cancelled}</h2>
+        <div className="sv-stat s-cancelled">
           <p>Cancelled</p>
+          <h2>{cancelled}</h2>
         </div>
       </div>
 
       {message && (
-        <p style={styles.message}>{message}</p>
+        <p
+          className={`sv-message ${isError ? "is-error" : "is-ok"}`}
+          role="status"
+        >
+          {message}
+        </p>
       )}
 
       {/* Requests */}
-      <h2 style={styles.sectionHeading}>
-        Customer Requests
-      </h2>
+      <h2 className="sv-section">Customer Requests</h2>
 
       {loading ? (
-        <p>Loading service requests...</p>
+        <p className="sv-loading">Loading service requests...</p>
       ) : requests.length === 0 ? (
-        <div style={styles.empty}>
+        <div className="sv-empty">
           <h3>No service requests yet</h3>
-          <p>
-            Customer service bookings will appear here.
-          </p>
+          <p>Customer service bookings will appear here.</p>
         </div>
       ) : (
-        <div style={styles.requestGrid}>
+        <div className="sv-grid">
           {requests.map((request) => {
             const status = (
               request.status || "pending"
@@ -253,69 +256,68 @@ function Services() {
               "cancelled",
             ].includes(status);
 
+            const pillClass =
+              status === "completed"
+                ? "p-completed"
+                : status === "cancelled"
+                ? "p-cancelled"
+                : status === "in progress"
+                ? "p-progress"
+                : "p-pending";
+
             return (
-              <div
-                key={request.id}
-                style={styles.requestCard}
-              >
-                <h3 style={styles.customerName}>
-                  {request.customerName ||
-                    request.name ||
-                    "Customer"}
-                </h3>
-
-                <p>
-                  <strong>Phone:</strong>{" "}
-                  {request.phone || "Not available"}
-                </p>
-
-                <p>
-                  <strong>Service:</strong>{" "}
-                  {request.serviceType ||
-                    request.service ||
-                    "Not specified"}
-                </p>
-
-                <p>
-                  <strong>Address:</strong>{" "}
-                  {request.address || "Not available"}
-                </p>
-
-                <p>
-                  <strong>Date:</strong>{" "}
-                  {request.date || "Not specified"}
-                </p>
-
-                <p>
-                  <strong>Description:</strong>{" "}
-                  {request.description ||
-                    request.notes ||
-                    "No description"}
-                </p>
-
-                <p>
-                  <strong>Current Status:</strong>{" "}
-                  <span
-                    style={{
-                      ...styles.status,
-                      ...(status === "completed"
-                        ? styles.completedStatus
-                        : status === "cancelled"
-                        ? styles.cancelledStatus
-                        : status === "in progress"
-                        ? styles.progressStatus
-                        : styles.pendingStatus),
-                    }}
-                  >
+              <article key={request.id} className="sv-card">
+                <div className="sv-card-head">
+                  <h3>
+                    {request.customerName ||
+                      request.name ||
+                      "Customer"}
+                  </h3>
+                  <span className={`sv-pill ${pillClass}`}>
                     {status}
                   </span>
-                </p>
+                </div>
+
+                <dl className="sv-details">
+                  <div>
+                    <dt>Phone</dt>
+                    <dd>{request.phone || "Not available"}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Service</dt>
+                    <dd>
+                      {request.serviceType ||
+                        request.service ||
+                        "Not specified"}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt>Address</dt>
+                    <dd>{request.address || "Not available"}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Date</dt>
+                    <dd>{request.date || "Not specified"}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Description</dt>
+                    <dd>
+                      {request.description ||
+                        request.notes ||
+                        "No description"}
+                    </dd>
+                  </div>
+                </dl>
 
                 {/* Completion information */}
                 {status === "completed" && (
-                  <div style={styles.completedBox}>
+                  <div className="sv-completed">
                     ✓ Service Completed
-                    <p style={styles.completedBy}>
+                    <p>
                       Confirmed by:{" "}
                       {request.completedBy || "Admin"}
                     </p>
@@ -324,13 +326,13 @@ function Services() {
 
                 {/* Status controls */}
                 {!isClosed && (
-                  <>
-                    <label style={styles.label}>
+                  <div className="sv-controls">
+                    <label htmlFor={`status-${request.id}`}>
                       Update Status
                     </label>
 
                     <select
-                      style={styles.select}
+                      id={`status-${request.id}`}
                       value={status}
                       disabled={updatingId === request.id}
                       onChange={(e) =>
@@ -340,22 +342,16 @@ function Services() {
                         )
                       }
                     >
-                      <option value="pending">
-                        Pending
-                      </option>
+                      <option value="pending">Pending</option>
                       <option value="in progress">
                         In Progress
                       </option>
-                      <option value="completed">
-                        Completed
-                      </option>
-                      <option value="cancelled">
-                        Cancelled
-                      </option>
+                      <option value="completed">Completed</option>
+                      <option value="cancelled">Cancelled</option>
                     </select>
 
                     <button
-                      style={styles.completeButton}
+                      className="sv-btn sv-btn-success"
                       disabled={updatingId === request.id}
                       onClick={() =>
                         updateStatus(
@@ -368,15 +364,13 @@ function Services() {
                         ? "Updating..."
                         : "✓ Mark as Completed"}
                     </button>
-                  </>
+                  </div>
                 )}
 
                 {updatingId === request.id && (
-                  <p style={styles.updating}>
-                    Updating...
-                  </p>
+                  <p className="sv-updating">Updating...</p>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>
@@ -385,165 +379,165 @@ function Services() {
   );
 }
 
-const styles = {
-  page: {
-    minHeight: "100vh",
-    padding: "25px 5% 45px",
-    background: "#F5F0E5",
-    fontFamily: "Arial, sans-serif",
-    color: "#24352D",
-    boxSizing: "border-box",
-  },
+const css = `
+.sv {
+  --green-900: #173F35;
+  --green-600: #47745B;
+  --red-600: #A33D35;
+  --amber-700: #9A6700;
+  --blue-600: #2766A3;
+  --ink: #24352D;
+  --muted: #6B7A71;
+  --line: #E1E7E1;
+  --surface: #FFFFFF;
+  --canvas: #F4F2EB;
+  min-height: 100vh;
+  padding: 40px clamp(16px, 4vw, 48px) 64px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.sv *, .sv *::before, .sv *::after { box-sizing: border-box; }
+.sv > * { max-width: 1400px; margin-left: auto; margin-right: auto; }
 
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 15,
-    marginBottom: 30,
-  },
+.sv-header {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 16px; margin-bottom: 28px;
+}
+.sv-header h1 {
+  margin: 0 0 6px;
+  font-size: clamp(26px, 3.5vw, 36px);
+  font-weight: 700; letter-spacing: -0.02em; color: var(--green-900);
+}
+.sv-header p { margin: 0; color: var(--muted); font-size: 15px; }
 
-  heading: {
-    color: "#173F35",
-    fontSize: "clamp(28px, 4vw, 36px)",
-    margin: "0 0 8px",
-  },
+/* Buttons */
+.sv-btn {
+  font: inherit; font-size: 14px; font-weight: 600;
+  padding: 11px 18px; border: 1px solid transparent; border-radius: 8px;
+  cursor: pointer; transition: background .15s;
+}
+.sv-btn:focus-visible { outline: 3px solid rgba(71, 116, 91, 0.35); outline-offset: 2px; }
+.sv-btn:disabled { opacity: .6; cursor: not-allowed; }
+.sv-btn-primary { background: var(--green-900); color: #fff; }
+.sv-btn-primary:hover:not(:disabled) { background: #0F2D25; }
+.sv-btn-success { width: 100%; background: var(--green-600); color: #fff; }
+.sv-btn-success:hover:not(:disabled) { background: #3A634B; }
 
-  subtitle: {
-    color: "#849187",
-    margin: 0,
-  },
+/* Stats */
+.sv-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px; margin-bottom: 32px;
+}
+.sv-stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--green-900);
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+}
+.sv-stat p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.sv-stat h2 {
+  margin: 4px 0 0; font-size: 30px; font-weight: 700;
+  letter-spacing: -0.02em; color: var(--ink);
+}
+.sv-stat.s-pending { border-left-color: var(--amber-700); }
+.sv-stat.s-progress { border-left-color: var(--blue-600); }
+.sv-stat.s-completed { border-left-color: var(--green-600); }
+.sv-stat.s-cancelled { border-left-color: var(--red-600); }
 
-  refreshButton: {
-    background: "#173F35",
-    color: "white",
-    padding: "12px 20px",
-    border: "none",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: "bold",
-  },
+.sv-message {
+  margin: 0 auto 20px; padding: 10px 14px; border-radius: 8px;
+  font-size: 14px; font-weight: 600; overflow-wrap: anywhere;
+}
+.sv-message.is-ok { background: #E7F0EA; color: var(--green-600); }
+.sv-message.is-error { background: #F9E8E6; color: var(--red-600); }
 
-  statsGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-    gap: 18,
-    marginBottom: 35,
-  },
+.sv-section {
+  margin-top: 0; margin-bottom: 16px;
+  font-size: 19px; font-weight: 650; color: var(--green-900);
+}
+.sv-loading { color: var(--muted); }
+.sv-empty {
+  padding: 48px 20px; text-align: center;
+  background: var(--surface); border: 1px dashed #CFD8CF; border-radius: 12px;
+}
+.sv-empty h3 { margin: 0 0 6px; color: var(--green-900); }
+.sv-empty p { margin: 0; color: var(--muted); }
 
-  statCard: {
-    background: "white",
-    padding: 22,
-    borderRadius: 12,
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-  },
+/* Request cards */
+.sv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px; align-items: stretch;
+}
+.sv-card {
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+  overflow-wrap: anywhere;
+}
+.sv-card-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line);
+}
+.sv-card-head h3 {
+  margin: 0; font-size: 17px; font-weight: 650; color: var(--green-900);
+}
+.sv-pill {
+  flex-shrink: 0; padding: 3px 11px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; text-transform: capitalize;
+}
+.sv-pill.p-pending { background: #FBF1DC; color: var(--amber-700); }
+.sv-pill.p-progress { background: #E3EEF8; color: var(--blue-600); }
+.sv-pill.p-completed { background: #E7F0EA; color: var(--green-600); }
+.sv-pill.p-cancelled { background: #F9E8E6; color: var(--red-600); }
 
-  sectionHeading: {
-    color: "#173F35",
-    marginBottom: 20,
-  },
+.sv-details { margin: 14px 0 0; display: grid; gap: 10px; }
+.sv-details div { display: grid; grid-template-columns: 88px 1fr; gap: 10px; font-size: 14px; }
+.sv-details dt { color: var(--muted); }
+.sv-details dd { margin: 0; font-weight: 500; }
 
-  message: {
-    color: "#47745B",
-    fontWeight: "bold",
-    overflowWrap: "anywhere",
-  },
+.sv-completed {
+  margin-top: 16px; padding: 12px 14px; border-radius: 8px;
+  background: #E7F0EA; color: var(--green-600); font-weight: 600; font-size: 14px;
+}
+.sv-completed p { margin: 2px 0 0; font-size: 12.5px; font-weight: 400; }
 
-  empty: {
-    background: "white",
-    padding: 40,
-    borderRadius: 12,
-    textAlign: "center",
-  },
+.sv-controls {
+  margin-top: auto; padding-top: 18px;
+}
+.sv-controls label {
+  display: block; margin-bottom: 6px; font-size: 13.5px; font-weight: 600;
+}
+.sv-controls select {
+  width: 100%; padding: 10px 12px; font: inherit; font-size: 14px;
+  color: var(--ink); background: #FCFDFC;
+  border: 1px solid #CFD8CF; border-radius: 8px;
+}
+.sv-controls select:focus {
+  outline: none; border-color: var(--green-600);
+  box-shadow: 0 0 0 3px rgba(71, 116, 91, 0.18);
+}
+.sv-controls select:disabled { opacity: .6; cursor: not-allowed; }
+.sv-controls .sv-btn { margin-top: 12px; }
 
-  requestGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-    gap: 20,
-    alignItems: "stretch",
-  },
+.sv-updating { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 
-  requestCard: {
-    background: "white",
-    padding: 22,
-    borderRadius: 12,
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-    overflowWrap: "anywhere",
-  },
-
-  customerName: {
-    color: "#173F35",
-    marginTop: 0,
-  },
-
-  status: {
-    fontWeight: "bold",
-    textTransform: "capitalize",
-  },
-
-  pendingStatus: {
-    color: "#9A6700",
-  },
-
-  progressStatus: {
-    color: "#2766A3",
-  },
-
-  completedStatus: {
-    color: "#47745B",
-  },
-
-  cancelledStatus: {
-    color: "#A33D35",
-  },
-
-  label: {
-    display: "block",
-    marginTop: 18,
-    marginBottom: 8,
-    fontWeight: "bold",
-  },
-
-  select: {
-    width: "100%",
-    padding: 12,
-    border: "1px solid #D9E1D9",
-    borderRadius: 8,
-    background: "white",
-  },
-
-  completeButton: {
-    width: "100%",
-    padding: 12,
-    marginTop: 12,
-    border: "none",
-    borderRadius: 8,
-    background: "#47745B",
-    color: "white",
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-
-  completedBox: {
-    background: "#E8F2E9",
-    color: "#47745B",
-    padding: 13,
-    borderRadius: 8,
-    fontWeight: "bold",
-    marginTop: 15,
-  },
-
-  completedBy: {
-    fontSize: 12,
-    fontWeight: "normal",
-    marginBottom: 0,
-  },
-
-  updating: {
-    color: "#849187",
-    fontSize: 13,
-  },
-};
+@media (max-width: 480px) {
+  .sv-header .sv-refresh { width: 100%; }
+  .sv-details div { grid-template-columns: 1fr; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv * { transition: none !important; }
+}
+`;
 
 export default Services;

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -8,6 +7,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Alert,
+  Platform,
 } from "react-native";
 
 import {
@@ -18,6 +18,33 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebaseConfig";
+
+/* -------------------------------------------------------------------------- */
+/*                                   THEME                                    */
+/* -------------------------------------------------------------------------- */
+
+const COLORS = {
+  primary: "#173F35",
+  secondary: "#47745B",
+  background: "#F6F5F0",
+  white: "#FFFFFF",
+  text: "#24352D",
+  muted: "#849187",
+  border: "#E3E7DF",
+  divider: "#EAE5DA",
+  headerMuted: "#C8D8CA",
+};
+
+const SHADOW = Platform.select({
+  ios: {
+    shadowColor: "#0F2D25",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+  },
+  android: { elevation: 3 },
+  default: {},
+});
 
 export default function OrderHistoryScreen({ user, onBack }) {
   const [orders, setOrders] = useState([]);
@@ -81,7 +108,7 @@ export default function OrderHistoryScreen({ user, onBack }) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#173F35" />
+        <ActivityIndicator size="large" color={COLORS.primary} />
         <Text style={styles.loadingText}>Loading your orders...</Text>
       </View>
     );
@@ -90,7 +117,11 @@ export default function OrderHistoryScreen({ user, onBack }) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+          activeOpacity={0.7}
+        >
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
 
@@ -98,123 +129,193 @@ export default function OrderHistoryScreen({ user, onBack }) {
         <Text style={styles.subtitle}>Your purchase history</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {orders.length === 0 ? (
           <View style={styles.empty}>
+            <View style={styles.emptyIconWrapper}>
+              <Text style={styles.emptyIcon}>0</Text>
+            </View>
             <Text style={styles.emptyTitle}>No Orders Yet</Text>
             <Text style={styles.emptyText}>
               Your orders will appear here after checkout.
             </Text>
           </View>
         ) : (
-          orders.map((order) => (
-            <View key={order.id} style={styles.orderCard}>
-              <View style={styles.orderTop}>
-                <Text style={styles.orderId}>
-                  Order #{order.id.slice(0, 8)}
-                </Text>
+          <>
+            <Text style={styles.countText}>
+              {orders.length} {orders.length === 1 ? "order" : "orders"}
+            </Text>
 
-                <Text
-                  style={[
-                    styles.status,
-                    { color: getStatusColor(order.status) },
-                  ]}
-                >
-                  {(order.status || "Pending").toUpperCase()}
-                </Text>
-              </View>
+            {orders.map((order) => {
+              const statusColor = getStatusColor(order.status);
 
-              <Text style={styles.date}>
-                {formatDate(order.createdAt)}
-              </Text>
+              return (
+                <View key={order.id} style={styles.orderCard}>
+                  <View style={styles.orderTop}>
+                    <Text style={styles.orderId}>
+                      Order #{order.id.slice(0, 8)}
+                    </Text>
 
-              <View style={styles.divider} />
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        { borderColor: statusColor },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.statusDot,
+                          { backgroundColor: statusColor },
+                        ]}
+                      />
+                      <Text style={[styles.status, { color: statusColor }]}>
+                        {(order.status || "Pending").toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
 
-              {(order.items || []).map((item, index) => (
-                <View key={index} style={styles.itemRow}>
-                  <Text style={styles.itemName}>
-                    {item.name || item.title || "Product"}
+                  <Text style={styles.date}>
+                    {formatDate(order.createdAt)}
                   </Text>
-                  <Text style={styles.itemQuantity}>
-                    Qty: {item.quantity || 1}
-                  </Text>
+
+                  <View style={styles.divider} />
+
+                  {(order.items || []).map((item, index) => (
+                    <View key={index} style={styles.itemRow}>
+                      <Text style={styles.itemName}>
+                        {item.name || item.title || "Product"}
+                      </Text>
+                      <Text style={styles.itemQuantity}>
+                        Qty: {item.quantity || 1}
+                      </Text>
+                    </View>
+                  ))}
+
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>Total Amount</Text>
+                    <Text style={styles.totalAmount}>
+                      ₹{Number(order.total || 0).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
                 </View>
-              ))}
-
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Total Amount</Text>
-                <Text style={styles.totalAmount}>
-                  ₹{Number(order.total || 0).toLocaleString("en-IN")}
-                </Text>
-              </View>
-            </View>
-          ))
+              );
+            })}
+          </>
         )}
       </ScrollView>
     </View>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*                                   STYLES                                   */
+/* -------------------------------------------------------------------------- */
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F5F0E5",
+    backgroundColor: COLORS.background,
   },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#F5F0E5",
+    backgroundColor: COLORS.background,
   },
   loadingText: {
     marginTop: 12,
-    color: "#173F35",
+    color: COLORS.primary,
+    fontWeight: "600",
   },
+
+  /* Header */
   header: {
-    backgroundColor: "#173F35",
-    padding: 22,
-    paddingTop: 45,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 22,
+    paddingTop: 48,
+    paddingBottom: 26,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    ...SHADOW,
+  },
+  backButton: {
+    alignSelf: "flex-start",
+    marginBottom: 18,
+    paddingVertical: 4,
   },
   backText: {
-    color: "#D9CDB8",
-    fontSize: 16,
-    marginBottom: 18,
+    color: COLORS.headerMuted,
+    fontSize: 15,
+    fontWeight: "600",
   },
   heading: {
     fontSize: 26,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontWeight: "800",
+    color: COLORS.white,
   },
   subtitle: {
-    color: "#D9CDB8",
+    color: COLORS.headerMuted,
     marginTop: 5,
+    fontSize: 13,
   },
+
+  /* Content */
   content: {
     padding: 18,
     paddingBottom: 35,
   },
+  countText: {
+    color: COLORS.muted,
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 12,
+    letterSpacing: 0.3,
+  },
+
+  /* Empty state */
   empty: {
     alignItems: "center",
     marginTop: 80,
+    paddingHorizontal: 20,
+  },
+  emptyIconWrapper: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#E5EBDD",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  emptyIcon: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.secondary,
   },
   emptyTitle: {
-    fontSize: 21,
-    fontWeight: "bold",
-    color: "#173F35",
+    fontSize: 20,
+    fontWeight: "800",
+    color: COLORS.primary,
+    marginTop: 16,
   },
   emptyText: {
-    color: "#849187",
+    color: COLORS.muted,
     marginTop: 8,
     textAlign: "center",
+    lineHeight: 20,
   },
+
+  /* Order card */
   orderCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 15,
-    padding: 17,
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 18,
     marginBottom: 16,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   orderTop: {
     flexDirection: "row",
@@ -222,52 +323,73 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   orderId: {
-    fontWeight: "bold",
-    color: "#173F35",
+    fontWeight: "800",
+    color: COLORS.primary,
     fontSize: 15,
   },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
   status: {
-    fontSize: 11,
-    fontWeight: "bold",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
   },
   date: {
-    color: "#849187",
+    color: COLORS.muted,
     marginTop: 8,
     fontSize: 12,
   },
   divider: {
     height: 1,
-    backgroundColor: "#EAE5DA",
-    marginVertical: 13,
+    backgroundColor: COLORS.divider,
+    marginVertical: 14,
   },
   itemRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 9,
+    marginBottom: 10,
   },
   itemName: {
-    color: "#24352D",
+    color: COLORS.text,
     flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
   },
   itemQuantity: {
-    color: "#849187",
+    color: COLORS.muted,
     marginLeft: 10,
+    fontSize: 12,
+    fontWeight: "600",
   },
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     borderTopWidth: 1,
-    borderTopColor: "#EAE5DA",
-    paddingTop: 12,
+    borderTopColor: COLORS.divider,
+    paddingTop: 13,
     marginTop: 5,
   },
   totalLabel: {
-    fontWeight: "bold",
-    color: "#173F35",
+    fontWeight: "700",
+    color: COLORS.primary,
+    fontSize: 14,
   },
   totalAmount: {
-    fontWeight: "bold",
-    color: "#173F35",
-    fontSize: 17,
+    fontWeight: "900",
+    color: COLORS.secondary,
+    fontSize: 18,
   },
 });

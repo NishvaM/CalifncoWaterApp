@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 
 import {
@@ -9,6 +8,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Alert,
+  StatusBar,
 } from "react-native";
 
 import {
@@ -22,6 +22,21 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebaseConfig";
+
+const COLORS = {
+  primary: "#173F35",
+  secondary: "#47745B",
+  cream: "#F5F0E5",
+  white: "#FFFFFF",
+  text: "#24352D",
+  muted: "#849187",
+  border: "#E4E0D3",
+  divider: "#EAE5DA",
+  headerMuted: "#D9CDB8",
+  completedBg: "#E8F2E9",
+  cancelledBg: "#FBE9E7",
+  cancelled: "#C0392B",
+};
 
 export default function ServiceHistoryScreen({ user, onBack }) {
   const [services, setServices] = useState([]);
@@ -89,39 +104,26 @@ export default function ServiceHistoryScreen({ user, onBack }) {
   // Update service as completed by customer
   const updateServiceStatus = async (service) => {
     if (!user?.uid || service.userId !== user.uid) {
-      Alert.alert(
-        "Error",
-        "You cannot update this service request."
-      );
+      Alert.alert("Error", "You cannot update this service request.");
       return;
     }
 
-    const currentStatus = (
-      service.status || "pending"
-    ).toLowerCase();
+    const currentStatus = (service.status || "pending").toLowerCase();
 
-    if (
-      ["completed", "cancelled"].includes(currentStatus)
-    ) {
+    if (["completed", "cancelled"].includes(currentStatus)) {
       return;
     }
 
     try {
       setUpdatingId(service.id);
 
-      await updateDoc(
-        doc(db, "serviceRequests", service.id),
-        {
-          status: "completed",
-          completedAt: serverTimestamp(),
-          completedBy: "customer",
-        }
-      );
+      await updateDoc(doc(db, "serviceRequests", service.id), {
+        status: "completed",
+        completedAt: serverTimestamp(),
+        completedBy: "customer",
+      });
 
-      Alert.alert(
-        "Thank You!",
-        "Service marked as completed successfully."
-      );
+      Alert.alert("Thank You!", "Service marked as completed successfully.");
 
       // onSnapshot automatically updates the service list
     } catch (error) {
@@ -151,6 +153,19 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     }
   };
 
+  const getStatusBackground = (status) => {
+    switch ((status || "pending").toLowerCase()) {
+      case "completed":
+        return "#E8F2E9";
+      case "cancelled":
+        return "#FBE9E7";
+      case "in progress":
+        return "#E6F0F8";
+      default:
+        return "#FAF1E0";
+    }
+  };
+
   const formatDate = (timestamp) => {
     if (!timestamp?.toDate) {
       return "Date unavailable";
@@ -159,27 +174,38 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     return timestamp.toDate().toLocaleDateString("en-IN");
   };
 
+  const renderField = (label, value, valueStyle = styles.value) => (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={valueStyle}>{value}</Text>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
+      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity
+          onPress={onBack}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Text style={styles.backText}>‹ Back</Text>
         </TouchableOpacity>
 
         <Text style={styles.heading}>My Services</Text>
 
-        <Text style={styles.subtitle}>
-          Track your service bookings
-        </Text>
+        <Text style={styles.subtitle}>Track your service bookings</Text>
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#173F35" />
+          <ActivityIndicator size="large" color={COLORS.primary} />
 
-          <Text style={styles.loadingText}>
-            Loading your services...
-          </Text>
+          <Text style={styles.loadingText}>Loading your services...</Text>
         </View>
       ) : (
         <ScrollView
@@ -188,11 +214,11 @@ export default function ServiceHistoryScreen({ user, onBack }) {
         >
           {services.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>🔧</Text>
+              <View style={styles.emptyIconWrap}>
+                <Text style={styles.emptyIcon}>🔧</Text>
+              </View>
 
-              <Text style={styles.emptyTitle}>
-                No Service Bookings
-              </Text>
+              <Text style={styles.emptyTitle}>No Service Bookings</Text>
 
               <Text style={styles.emptyText}>
                 Your service bookings will appear here.
@@ -200,9 +226,7 @@ export default function ServiceHistoryScreen({ user, onBack }) {
             </View>
           ) : (
             services.map((service) => {
-              const status = (
-                service.status || "pending"
-              ).toLowerCase();
+              const status = (service.status || "pending").toLowerCase();
 
               const isCompleted = status === "completed";
               const isCancelled = status === "cancelled";
@@ -211,20 +235,25 @@ export default function ServiceHistoryScreen({ user, onBack }) {
               return (
                 <View key={service.id} style={styles.card}>
                   <View style={styles.topRow}>
-                    <Text style={styles.serviceType}>
+                    <Text style={styles.serviceType} numberOfLines={2}>
                       {service.serviceType || "Service Request"}
                     </Text>
 
-                    <Text
+                    <View
                       style={[
-                        styles.status,
-                        {
-                          color: getStatusColor(status),
-                        },
+                        styles.statusPill,
+                        { backgroundColor: getStatusBackground(status) },
                       ]}
                     >
-                      {status.toUpperCase()}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.status,
+                          { color: getStatusColor(status) },
+                        ]}
+                      >
+                        {status.toUpperCase()}
+                      </Text>
+                    </View>
                   </View>
 
                   <Text style={styles.bookingDate}>
@@ -233,31 +262,23 @@ export default function ServiceHistoryScreen({ user, onBack }) {
 
                   <View style={styles.divider} />
 
-                  <Text style={styles.label}>Customer Name</Text>
+                  {renderField(
+                    "Customer Name",
+                    service.customerName || "Not available"
+                  )}
 
-                  <Text style={styles.value}>
-                    {service.customerName || "Not available"}
-                  </Text>
+                  {renderField("Phone Number", service.phone || "Not available")}
 
-                  <Text style={styles.label}>Phone Number</Text>
+                  {renderField(
+                    "Service Address",
+                    service.address || "Not available"
+                  )}
 
-                  <Text style={styles.value}>
-                    {service.phone || "Not available"}
-                  </Text>
-
-                  <Text style={styles.label}>Service Address</Text>
-
-                  <Text style={styles.value}>
-                    {service.address || "Not available"}
-                  </Text>
-
-                  <Text style={styles.label}>
-                    Problem Description
-                  </Text>
-
-                  <Text style={styles.description}>
-                    {service.description || "No description provided"}
-                  </Text>
+                  {renderField(
+                    "Problem Description",
+                    service.description || "No description provided",
+                    styles.description
+                  )}
 
                   {/* Customer completion button */}
                   {!isCompleted && !isCancelled && (
@@ -268,9 +289,12 @@ export default function ServiceHistoryScreen({ user, onBack }) {
                       ]}
                       disabled={isUpdating}
                       onPress={() => confirmServiceDone(service)}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel="Mark service as completed"
                     >
                       {isUpdating ? (
-                        <ActivityIndicator color="#FFFFFF" />
+                        <ActivityIndicator color={COLORS.white} />
                       ) : (
                         <Text style={styles.doneButtonText}>
                           ✓ Mark as Completed
@@ -323,29 +347,37 @@ export default function ServiceHistoryScreen({ user, onBack }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F5F0E5",
+    backgroundColor: COLORS.cream,
   },
+
+  /* Header */
   header: {
-    backgroundColor: "#173F35",
-    padding: 22,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 22,
     paddingTop: 48,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
+    paddingBottom: 26,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   backText: {
-    color: "#D9CDB8",
+    color: COLORS.headerMuted,
     fontSize: 16,
+    fontWeight: "600",
     marginBottom: 18,
   },
   heading: {
     fontSize: 26,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontWeight: "800",
+    color: COLORS.white,
+    letterSpacing: 0.3,
   },
   subtitle: {
-    color: "#D9CDB8",
-    marginTop: 5,
+    color: COLORS.headerMuted,
+    fontSize: 14,
+    marginTop: 6,
   },
+
+  /* Content */
   content: {
     padding: 18,
     paddingBottom: 35,
@@ -356,33 +388,57 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    color: "#173F35",
+    color: COLORS.primary,
     marginTop: 12,
+    fontSize: 14,
   },
+
+  /* Empty state */
   empty: {
     alignItems: "center",
-    marginTop: 90,
+    marginTop: 80,
+    paddingHorizontal: 30,
+  },
+  emptyIconWrap: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyIcon: {
-    fontSize: 45,
+    fontSize: 42,
   },
   emptyTitle: {
-    fontSize: 21,
-    fontWeight: "bold",
-    color: "#173F35",
-    marginTop: 15,
+    fontSize: 20,
+    fontWeight: "800",
+    color: COLORS.primary,
+    marginTop: 18,
   },
   emptyText: {
-    color: "#849187",
+    color: COLORS.muted,
     marginTop: 8,
     textAlign: "center",
+    fontSize: 14,
+    lineHeight: 20,
   },
+
+  /* Card */
   card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 15,
-    padding: 17,
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 18,
     marginBottom: 16,
     elevation: 2,
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   topRow: {
     flexDirection: "row",
@@ -391,94 +447,115 @@ const styles = StyleSheet.create({
   },
   serviceType: {
     fontSize: 17,
-    fontWeight: "bold",
-    color: "#173F35",
+    fontWeight: "800",
+    color: COLORS.primary,
     flex: 1,
   },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginLeft: 10,
+  },
   status: {
-    fontSize: 11,
-    fontWeight: "bold",
-    marginLeft: 8,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
   },
   bookingDate: {
-    color: "#849187",
+    color: COLORS.muted,
     marginTop: 9,
     fontSize: 12,
   },
   divider: {
     height: 1,
-    backgroundColor: "#EAE5DA",
+    backgroundColor: COLORS.divider,
     marginVertical: 14,
   },
-  label: {
-    color: "#849187",
-    fontSize: 12,
+  field: {
     marginTop: 10,
   },
+  label: {
+    color: COLORS.muted,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
   value: {
-    color: "#24352D",
+    color: COLORS.text,
     fontSize: 14,
     fontWeight: "600",
     marginTop: 4,
   },
   description: {
-    color: "#24352D",
+    color: COLORS.text,
     fontSize: 14,
-    marginTop: 5,
+    marginTop: 4,
     lineHeight: 21,
   },
+
+  /* Actions & status boxes */
   doneButton: {
-    backgroundColor: "#47745B",
-    padding: 14,
-    borderRadius: 10,
+    backgroundColor: COLORS.secondary,
+    paddingVertical: 14,
+    borderRadius: 12,
     alignItems: "center",
     marginTop: 20,
+    elevation: 2,
+    shadowColor: COLORS.secondary,
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
   },
   doneButtonText: {
-    color: "#FFFFFF",
+    color: COLORS.white,
     fontSize: 14,
-    fontWeight: "bold",
+    fontWeight: "800",
+    letterSpacing: 0.4,
   },
   disabledButton: {
     opacity: 0.6,
   },
   completedBox: {
-    backgroundColor: "#E8F2E9",
+    backgroundColor: COLORS.completedBg,
     padding: 13,
-    borderRadius: 10,
+    borderRadius: 12,
     marginTop: 18,
   },
   completedText: {
-    color: "#47745B",
-    fontWeight: "bold",
+    color: COLORS.secondary,
+    fontWeight: "800",
     textAlign: "center",
   },
   completedBy: {
-    color: "#47745B",
+    color: COLORS.secondary,
     fontSize: 11,
     textAlign: "center",
     marginTop: 5,
   },
   cancelledBox: {
-    backgroundColor: "#FBE9E7",
+    backgroundColor: COLORS.cancelledBg,
     padding: 13,
-    borderRadius: 10,
+    borderRadius: 12,
     marginTop: 18,
   },
   cancelledText: {
-    color: "#C0392B",
-    fontWeight: "bold",
+    color: COLORS.cancelled,
+    fontWeight: "800",
     textAlign: "center",
   },
+
+  /* Footer */
   footer: {
     borderTopWidth: 1,
-    borderTopColor: "#EAE5DA",
-    marginTop: 15,
+    borderTopColor: COLORS.divider,
+    marginTop: 16,
     paddingTop: 12,
   },
   footerText: {
-    color: "#849187",
+    color: COLORS.muted,
     fontSize: 11,
-    marginBottom: 5,
+    marginBottom: 4,
   },
 });

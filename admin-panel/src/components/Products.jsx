@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   addDoc,
@@ -256,386 +255,433 @@ function Products() {
     }
   };
 
+  // Styling only: pick the message tone (does not affect behaviour)
+  const isError = /^(could not|please|image must)|failed/i.test(message);
+
   return (
-    <div style={styles.page}>
-      <div style={styles.header}>
-        <h1 style={styles.heading}>Product Management</h1>
-        <p style={styles.subtitle}>
-          Add, edit and manage Califnco products.
-        </p>
-      </div>
+    <div className="pm">
+      <style>{css}</style>
 
-      <form onSubmit={handleSubmit} style={styles.form}>
-        <h2 style={styles.formHeading}>
-          {editingId ? "Edit Product" : "Add New Product"}
-        </h2>
+      <header className="pm-header">
+        <h1>Product Management</h1>
+        <p>Add, edit and manage Califnco products.</p>
+      </header>
 
-        <label style={styles.label}>Product Name</label>
-        <input
-          style={styles.input}
-          name="name"
-          value={form.name}
-          onChange={handleChange}
-          placeholder="Enter product name"
-          required
-        />
+      <div className="pm-layout">
+        <form onSubmit={handleSubmit} className="pm-form">
+          <div className="pm-form-head">
+            <h2>{editingId ? "Edit Product" : "Add New Product"}</h2>
+            {editingId && <span className="pm-chip">Editing</span>}
+          </div>
 
-        <label style={styles.label}>Category</label>
-        <select
-          style={styles.input}
-          name="category"
-          value={form.category}
-          onChange={handleChange}
-        >
-          <option>Purifiers</option>
-          <option>Dispensers</option>
-          <option>Pumps</option>
-          <option>Filters</option>
-          <option>Spare Parts</option>
-        </select>
-
-        <label style={styles.label}>Description</label>
-        <textarea
-          style={styles.input}
-          name="description"
-          value={form.description}
-          onChange={handleChange}
-          placeholder="Enter product description"
-          rows={4}
-          required
-        />
-
-        <div style={styles.priceGrid}>
-          <div>
-            <label style={styles.label}>Retail Price (₹)</label>
+          <div className="pm-field">
+            <label htmlFor="name">Product Name</label>
             <input
-              style={styles.input}
-              type="number"
-              name="price"
-              min="0.01"
-              step="0.01"
-              value={form.price}
+              id="name"
+              name="name"
+              value={form.name}
               onChange={handleChange}
+              placeholder="Enter product name"
               required
             />
           </div>
 
-          <div>
-            <label style={styles.label}>Dealer Price (₹)</label>
+          <div className="pm-field">
+            <label htmlFor="category">Category</label>
+            <select
+              id="category"
+              name="category"
+              value={form.category}
+              onChange={handleChange}
+            >
+              <option>Purifiers</option>
+              <option>Dispensers</option>
+              <option>Pumps</option>
+              <option>Filters</option>
+              <option>Spare Parts</option>
+            </select>
+          </div>
+
+          <div className="pm-field">
+            <label htmlFor="description">Description</label>
+            <textarea
+              id="description"
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              placeholder="Enter product description"
+              rows={4}
+              required
+            />
+          </div>
+
+          <div className="pm-row">
+            <div className="pm-field">
+              <label htmlFor="price">Retail Price (₹)</label>
+              <input
+                id="price"
+                type="number"
+                name="price"
+                min="0.01"
+                step="0.01"
+                value={form.price}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="pm-field">
+              <label htmlFor="dealerPrice">Dealer Price (₹)</label>
+              <input
+                id="dealerPrice"
+                type="number"
+                name="dealerPrice"
+                min="0"
+                step="0.01"
+                value={form.dealerPrice}
+                onChange={handleChange}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="pm-field">
+            <label htmlFor="stock">Stock Quantity</label>
             <input
-              style={styles.input}
+              id="stock"
               type="number"
-              name="dealerPrice"
+              name="stock"
               min="0"
-              step="0.01"
-              value={form.dealerPrice}
+              step="1"
+              value={form.stock}
               onChange={handleChange}
               required
             />
           </div>
-        </div>
 
-        <label style={styles.label}>Stock Quantity</label>
-        <input
-          style={styles.input}
-          type="number"
-          name="stock"
-          min="0"
-          step="1"
-          value={form.stock}
-          onChange={handleChange}
-          required
-        />
-
-        <label style={styles.label}>
-          {editingId ? "Change Product Image (Optional)" : "Product Image"}
-        </label>
-
-        <input
-          style={styles.input}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => uploadImage(e.target.files?.[0])}
-        />
-
-        {uploading && (
-          <p style={styles.message}>Uploading image...</p>
-        )}
-
-        {form.image && (
-          <div style={styles.previewContainer}>
-            <img
-              src={form.image}
-              alt="Product preview"
-              style={styles.preview}
+          <div className="pm-field">
+            <label htmlFor="image">
+              {editingId ? "Change Product Image (Optional)" : "Product Image"}
+            </label>
+            <input
+              id="image"
+              className="pm-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => uploadImage(e.target.files?.[0])}
             />
-            <p style={styles.previewText}>
-              {editingId ? "Current product image" : "Product image preview"}
-            </p>
+            <span className="pm-hint">JPG, PNG or WebP, up to 5 MB.</span>
           </div>
-        )}
 
-        {message && (
-          <p style={styles.message}>{message}</p>
-        )}
+          {uploading && <p className="pm-note">Uploading image...</p>}
 
-        <button
-          type="submit"
-          style={styles.button}
-          disabled={saving || uploading}
-        >
-          {uploading
-            ? "Uploading image..."
-            : saving
-            ? "Please wait..."
-            : editingId
-            ? "Save Changes"
-            : "Add Product"}
-        </button>
+          {form.image && (
+            <div className="pm-preview">
+              <img src={form.image} alt="Product preview" />
+              <span>
+                {editingId ? "Current product image" : "Product image preview"}
+              </span>
+            </div>
+          )}
 
-        {editingId && (
-          <button
-            type="button"
-            style={styles.cancelButton}
-            onClick={resetForm}
-          >
-            Cancel Edit
-          </button>
-        )}
-      </form>
+          {message && (
+            <p
+              className={`pm-message ${isError ? "is-error" : "is-ok"}`}
+              role="status"
+            >
+              {message}
+            </p>
+          )}
 
-      <h2 style={styles.listHeading}>
-        Existing Products ({products.length})
-      </h2>
+          <div className="pm-actions">
+            <button
+              type="submit"
+              className="pm-btn pm-btn-primary"
+              disabled={saving || uploading}
+            >
+              {uploading
+                ? "Uploading image..."
+                : saving
+                ? "Please wait..."
+                : editingId
+                ? "Save Changes"
+                : "Add Product"}
+            </button>
 
-      {loading && products.length === 0 ? (
-        <p>Loading products...</p>
-      ) : products.length === 0 ? (
-        <p>No products found.</p>
-      ) : (
-        <div style={styles.productGrid}>
-          {products.map((product) => {
-            const inStock = Number(product.stock ?? 0) > 0;
+            {editingId && (
+              <button
+                type="button"
+                className="pm-btn pm-btn-secondary"
+                onClick={resetForm}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+        </form>
 
-            return (
-              <div key={product.id} style={styles.productCard}>
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  style={styles.productImage}
-                />
+        <section className="pm-list">
+          <h2 className="pm-list-head">
+            Existing Products <span>{products.length}</span>
+          </h2>
 
-                <h3>{product.name}</h3>
-                <p>{product.category}</p>
-                <p>Retail: ₹{product.price}</p>
-                <p>Dealer: ₹{product.dealerPrice ?? "Not set"}</p>
-                <p>Stock: {product.stock ?? 0}</p>
+          {loading && products.length === 0 ? (
+            <p className="pm-empty">Loading products...</p>
+          ) : products.length === 0 ? (
+            <p className="pm-empty">No products found.</p>
+          ) : (
+            <div className="pm-grid">
+              {products.map((product) => {
+                const inStock = Number(product.stock ?? 0) > 0;
 
-                <p
-                  style={{
-                    ...styles.status,
-                    color: inStock ? "#47745B" : "#A33D35",
-                  }}
-                >
-                  {inStock ? "Available" : "Unavailable"}
-                </p>
+                return (
+                  <article key={product.id} className="pm-card">
+                    <div className="pm-card-img">
+                      <img src={product.image} alt={product.name} />
+                      <span
+                        className={`pm-badge ${inStock ? "in" : "out"}`}
+                      >
+                        {inStock ? "Available" : "Unavailable"}
+                      </span>
+                    </div>
 
-                <button
-                  type="button"
-                  style={styles.editButton}
-                  onClick={() => handleEdit(product)}
-                >
-                  Edit Product
-                </button>
+                    <div className="pm-card-body">
+                      <p className="pm-cat">{product.category}</p>
+                      <h3>{product.name}</h3>
 
-                <button
-                  type="button"
-                  style={styles.deleteButton}
-                  onClick={() => handleDelete(product.id)}
-                >
-                  Delete Product
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                      <dl className="pm-meta">
+                        <div>
+                          <dt>Retail</dt>
+                          <dd>₹{product.price}</dd>
+                        </div>
+                        <div>
+                          <dt>Dealer</dt>
+                          <dd>₹{product.dealerPrice ?? "Not set"}</dd>
+                        </div>
+                        <div>
+                          <dt>Stock</dt>
+                          <dd>{product.stock ?? 0}</dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div className="pm-card-actions">
+                      <button
+                        type="button"
+                        className="pm-btn pm-btn-edit"
+                        onClick={() => handleEdit(product)}
+                      >
+                        Edit Product
+                      </button>
+
+                      <button
+                        type="button"
+                        className="pm-btn pm-btn-delete"
+                        onClick={() => handleDelete(product.id)}
+                      >
+                        Delete Product
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
 
-const styles = {
-  page: {
-    minHeight: "100vh",
-    padding: "35px 5%",
-    background: "#F5F0E5",
-    fontFamily: "Arial, sans-serif",
-    color: "#24352D",
-  },
+const css = `
+.pm {
+  --green-900: #173F35;
+  --green-600: #47745B;
+  --red-600: #A33D35;
+  --ink: #24352D;
+  --muted: #6B7A71;
+  --line: #E1E7E1;
+  --surface: #FFFFFF;
+  --canvas: #F4F2EB;
+  min-height: 100vh;
+  padding: 40px clamp(16px, 4vw, 48px) 64px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.pm *, .pm *::before, .pm *::after { box-sizing: border-box; }
 
-  header: {
-    width: "100%",
-    textAlign: "center",
-    marginBottom: 30,
-  },
+.pm-header { max-width: 1400px; margin: 0 auto 28px; }
+.pm-header h1 {
+  margin: 0 0 6px;
+  font-size: clamp(26px, 3.5vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--green-900);
+}
+.pm-header p { margin: 0; color: var(--muted); font-size: 15px; }
 
-  heading: {
-    color: "#173F35",
-    fontSize: "clamp(32px, 5vw, 52px)",
-    fontWeight: "800",
-    lineHeight: 1.2,
-    margin: "0 0 10px 0",
-  },
+.pm-layout {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) 1fr;
+  gap: 28px;
+  align-items: start;
+}
 
-  subtitle: {
-    color: "#849187",
-    fontSize: 16,
-    lineHeight: 1.5,
-    margin: 0,
-  },
+/* Form */
+.pm-form {
+  position: sticky;
+  top: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+}
+.pm-form-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 8px;
+  padding-bottom: 16px; border-bottom: 1px solid var(--line);
+}
+.pm-form-head h2 { margin: 0; font-size: 19px; font-weight: 650; color: var(--green-900); }
+.pm-chip {
+  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  background: #E7F0EA; color: var(--green-600);
+}
 
-  form: {
-    background: "white",
-    padding: 30,
-    borderRadius: 14,
-    width: "100%",
-    maxWidth: "none",
-    boxSizing: "border-box",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-  },
+.pm-field { margin-top: 16px; display: flex; flex-direction: column; min-width: 0; }
+.pm-field label { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+.pm-field input, .pm-field select, .pm-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit; font-size: 14px; color: var(--ink);
+  background: #FCFDFC;
+  border: 1px solid #CFD8CF;
+  border-radius: 8px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.pm-field textarea { resize: vertical; min-height: 96px; }
+.pm-field input::placeholder, .pm-field textarea::placeholder { color: #9AA79F; }
+.pm-field input:focus, .pm-field select:focus, .pm-field textarea:focus {
+  outline: none;
+  border-color: var(--green-600);
+  box-shadow: 0 0 0 3px rgba(71, 116, 91, 0.18);
+}
+.pm-file { padding: 8px !important; cursor: pointer; background: #fff !important; }
+.pm-file::file-selector-button {
+  margin-right: 12px; padding: 6px 12px; border: 0; border-radius: 6px;
+  background: #E7F0EA; color: var(--green-900); font-weight: 600; cursor: pointer;
+}
+.pm-hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.pm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 
-  formHeading: {
-    color: "#173F35",
-    marginTop: 0,
-  },
+.pm-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.pm-preview {
+  margin-top: 14px; display: flex; align-items: center; gap: 14px;
+  padding: 10px; border: 1px dashed #CFD8CF; border-radius: 10px; background: #FAFBFA;
+}
+.pm-preview img {
+  width: 84px; height: 84px; object-fit: contain;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+}
+.pm-preview span { font-size: 13px; color: var(--muted); }
 
-  label: {
-    display: "block",
-    marginTop: 16,
-    marginBottom: 7,
-    fontWeight: "bold",
-    fontSize: 14,
-  },
+.pm-message {
+  margin: 16px 0 0; padding: 10px 12px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 600;
+}
+.pm-message.is-ok { background: #E7F0EA; color: var(--green-600); }
+.pm-message.is-error { background: #F9E8E6; color: var(--red-600); }
 
-  input: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: 12,
-    border: "1px solid #D9E1D9",
-    borderRadius: 8,
-    fontSize: 14,
-  },
+.pm-actions { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
 
-  priceGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-    gap: 15,
-  },
+/* Buttons */
+.pm-btn {
+  width: 100%; padding: 11px 14px;
+  font: inherit; font-size: 14px; font-weight: 600;
+  border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.pm-btn:focus-visible { outline: 3px solid rgba(71, 116, 91, 0.35); outline-offset: 2px; }
+.pm-btn:disabled { opacity: .6; cursor: not-allowed; }
+.pm-btn-primary { background: var(--green-900); color: #fff; }
+.pm-btn-primary:hover:not(:disabled) { background: #0F2D25; }
+.pm-btn-secondary { background: #fff; color: var(--green-900); border-color: #CFD8CF; }
+.pm-btn-secondary:hover { background: #F2F6F2; }
+.pm-btn-edit { background: #fff; color: var(--green-900); border-color: #CFD8CF; }
+.pm-btn-edit:hover { background: #E7F0EA; border-color: var(--green-600); }
+.pm-btn-delete { background: #fff; color: var(--red-600); border-color: #E8C6C2; }
+.pm-btn-delete:hover { background: #F9E8E6; border-color: var(--red-600); }
 
-  previewContainer: {
-    marginTop: 15,
-  },
+/* List */
+.pm-list-head {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 16px; font-size: 19px; font-weight: 650; color: var(--green-900);
+}
+.pm-list-head span {
+  font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+  background: #E7F0EA; color: var(--green-600);
+}
+.pm-empty {
+  padding: 40px 20px; text-align: center; color: var(--muted);
+  background: var(--surface); border: 1px dashed #CFD8CF; border-radius: 12px;
+}
+.pm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 18px;
+}
+.pm-card {
+  display: flex; flex-direction: column; height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.05);
+}
+.pm-card-img {
+  position: relative; height: 170px; padding: 14px;
+  background: #FAFBFA; border-bottom: 1px solid var(--line);
+}
+.pm-card-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pm-badge {
+  position: absolute; top: 10px; left: 10px;
+  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+}
+.pm-badge.in { background: #E7F0EA; color: var(--green-600); }
+.pm-badge.out { background: #F9E8E6; color: var(--red-600); }
 
-  preview: {
-    display: "block",
-    width: 150,
-    height: 150,
-    objectFit: "contain",
-    borderRadius: 10,
-    border: "1px solid #D9E1D9",
-  },
+.pm-card-body { padding: 14px 16px 6px; flex: 1; }
+.pm-cat { margin: 0 0 2px; font-size: 12.5px; color: var(--muted); }
+.pm-card-body h3 {
+  margin: 0 0 12px; font-size: 16px; font-weight: 650; line-height: 1.3;
+  color: var(--green-900); overflow-wrap: anywhere;
+}
+.pm-meta { margin: 0; display: grid; gap: 6px; }
+.pm-meta div {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 13.5px; padding-bottom: 6px; border-bottom: 1px solid #F0F3F0;
+}
+.pm-meta div:last-child { border-bottom: 0; }
+.pm-meta dt { color: var(--muted); }
+.pm-meta dd { margin: 0; font-weight: 600; }
 
-  previewText: {
-    fontSize: 12,
-    color: "#849187",
-  },
+.pm-card-actions { padding: 12px 16px 16px; display: grid; gap: 8px; }
 
-  message: {
-    color: "#47745B",
-    fontWeight: "bold",
-  },
-
-  button: {
-    width: "100%",
-    padding: 14,
-    marginTop: 20,
-    background: "#173F35",
-    color: "white",
-    border: "none",
-    borderRadius: 8,
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-
-  cancelButton: {
-    width: "100%",
-    padding: 13,
-    marginTop: 10,
-    background: "#E8EDE8",
-    color: "#173F35",
-    border: "none",
-    borderRadius: 8,
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-
-  listHeading: {
-    color: "#173F35",
-    marginTop: 40,
-  },
-
-  productGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: 18,
-    marginTop: 20,
-    alignItems: "stretch",
-  },
-
-  productCard: {
-    background: "white",
-    padding: 15,
-    borderRadius: 12,
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    boxSizing: "border-box",
-  },
-
-  productImage: {
-    width: "100%",
-    height: 150,
-    objectFit: "contain",
-  },
-
-  status: {
-    fontWeight: "bold",
-    fontSize: 13,
-  },
-
-  editButton: {
-    background: "#47745B",
-    color: "white",
-    border: "none",
-    padding: 12,
-    borderRadius: 7,
-    cursor: "pointer",
-    width: "100%",
-    marginTop: "auto",
-    marginBottom: 9,
-    fontWeight: "bold",
-  },
-
-  deleteButton: {
-    background: "#A33D35",
-    color: "white",
-    border: "none",
-    padding: 12,
-    borderRadius: 7,
-    cursor: "pointer",
-    width: "100%",
-    fontWeight: "bold",
-  },
-};
+@media (max-width: 960px) {
+  .pm-layout { grid-template-columns: 1fr; }
+  .pm-form { position: static; }
+}
+@media (max-width: 480px) {
+  .pm-row { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm * { transition: none !important; }
+}
+`;
 
 export default Products;

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -10,8 +9,10 @@ import {
   Alert,
   Image,
   TextInput,
+  Linking,
+  Platform,
 } from "react-native";
-
+import RazorpayCheckout from "react-native-razorpay";
 import {
   collection,
   getDocs,
@@ -24,17 +25,55 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebaseConfig";
+import MapPicker from "../components/MapPicker";
+
+const API_BASE_URL = "https://califncowaterapp-2.onrender.com";
+
+const RAZORPAY_KEY_ID = process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID;
+
+/* -------------------------------------------------------------------------- */
+/*                                   THEME                                    */
+/* -------------------------------------------------------------------------- */
 
 const COLORS = {
   primary: "#173F35",
   secondary: "#47745B",
   cream: "#F5F0E5",
+  background: "#F6F5F0",
   white: "#FFFFFF",
   text: "#24352D",
   muted: "#849187",
   light: "#E5EBDD",
+  border: "#E3E7DF",
+  inputBg: "#F7F8F4",
+  tint: "#F0F6F0",
   red: "#A04444",
+  redTint: "#FFF6F4",
+  amber: "#A35B18",
+  amberTint: "#FFF5DF",
 };
+
+const SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 };
+
+const RADIUS = { sm: 8, md: 12, lg: 16, pill: 20 };
+
+const SHADOW = Platform.select({
+  ios: {
+    shadowColor: "#0F2D25",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+  },
+  android: { elevation: 3 },
+  default: {},
+});
+
+const formatPrice = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+/* -------------------------------------------------------------------------- */
+/*                                 COMPONENT                                  */
+/* -------------------------------------------------------------------------- */
 
 export default function DealerDashboard({ user, onLogout }) {
   const [products, setProducts] = useState([]);
@@ -48,13 +87,18 @@ export default function DealerDashboard({ user, onLogout }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash_on_delivery");
 
+  // SELECTED DELIVERY LOCATION
+  const [deliveryLocation, setDeliveryLocation] = useState(
+    user?.deliveryLocation || null
+  );
+
   const [dealerDetails, setDealerDetails] = useState({
-    shopName: "",
+    shopName: user?.shopName || "",
     contactPerson: user?.name || "",
     phone: user?.phone || "",
     email: user?.email || "",
     address: user?.address || "",
-    gstNumber: "",
+    gstNumber: user?.gstNumber || "",
     notes: "",
   });
 
@@ -67,9 +111,7 @@ export default function DealerDashboard({ user, onLogout }) {
     try {
       setLoading(true);
 
-      const productSnapshot = await getDocs(
-        collection(db, "products")
-      );
+      const productSnapshot = await getDocs(collection(db, "products"));
 
       const productList = productSnapshot.docs
         .map((document) => ({
@@ -101,6 +143,7 @@ export default function DealerDashboard({ user, onLogout }) {
       setOrders(orderList);
     } catch (error) {
       console.log("Dealer data loading error:", error);
+
       Alert.alert("Error", "Unable to load dealer information.");
     } finally {
       setLoading(false);
@@ -132,9 +175,7 @@ export default function DealerDashboard({ user, onLogout }) {
 
   // UPDATE QUANTITY
   const updateQuantity = (productId, change) => {
-    const product = products.find(
-      (item) => item.id === productId
-    );
+    const product = products.find((item) => item.id === productId);
 
     const maxStock = getStock(product);
 
@@ -190,9 +231,7 @@ export default function DealerDashboard({ user, onLogout }) {
     try {
       setLoading(true);
 
-      const latestSnapshot = await getDocs(
-        collection(db, "products")
-      );
+      const latestSnapshot = await getDocs(collection(db, "products"));
 
       const latestProducts = latestSnapshot.docs.map((document) => ({
         id: document.id,
@@ -226,6 +265,7 @@ export default function DealerDashboard({ user, onLogout }) {
       setCheckoutVisible(true);
     } catch (error) {
       console.log("Stock validation error:", error);
+
       Alert.alert("Error", "Unable to verify product stock.");
     } finally {
       setLoading(false);
@@ -259,17 +299,24 @@ export default function DealerDashboard({ user, onLogout }) {
     }
 
     if (!/^[0-9]{10}$/.test(phone.trim())) {
-      Alert.alert(
-        "Invalid Phone",
-        "Enter a valid 10-digit phone number."
-      );
+      Alert.alert("Invalid Phone", "Enter a valid 10-digit phone number.");
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert("Invalid Email", "Enter a valid email address.");
+      return;
+    }
+
+    // REQUIRE A VALID MAP LOCATION
+    if (
+      !deliveryLocation ||
+      deliveryLocation.latitude == null ||
+      deliveryLocation.longitude == null
+    ) {
       Alert.alert(
-        "Invalid Email",
-        "Enter a valid email address."
+        "Select Delivery Location",
+        "Please select your delivery location on the map before submitting your order."
       );
       return;
     }
@@ -283,9 +330,7 @@ export default function DealerDashboard({ user, onLogout }) {
       setPlacingOrder(true);
 
       // RECHECK CURRENT STOCK
-      const latestSnapshot = await getDocs(
-        collection(db, "products")
-      );
+      const latestSnapshot = await getDocs(collection(db, "products"));
 
       const latestProducts = latestSnapshot.docs.map((document) => ({
         id: document.id,
@@ -327,6 +372,7 @@ export default function DealerDashboard({ user, onLogout }) {
 
       const isOnline = paymentMethod === "online_demo";
 
+      // SAVE DEALER ORDER WITH DELIVERY LOCATION
       await addDoc(collection(db, "orders"), {
         userId: user.uid,
 
@@ -334,7 +380,15 @@ export default function DealerDashboard({ user, onLogout }) {
         customerName: contactPerson.trim(),
         phone: phone.trim(),
         email: email.trim(),
+
         address: address.trim(),
+
+        // MAP LOCATION SAVED FOR ADMIN PANEL
+        deliveryLocation: {
+          address: deliveryLocation.address || address.trim(),
+          latitude: deliveryLocation.latitude,
+          longitude: deliveryLocation.longitude,
+        },
 
         dealerName: shopName.trim(),
         contactPerson: contactPerson.trim(),
@@ -350,10 +404,10 @@ export default function DealerDashboard({ user, onLogout }) {
 
         paymentMethod,
         paymentStatus,
+
         paymentMode: isOnline ? "demo" : "cash_on_delivery",
-        paymentReference: isOnline
-          ? `DEMO-${Date.now()}`
-          : "",
+
+        paymentReference: isOnline ? `DEMO-${Date.now()}` : "",
 
         createdAt: serverTimestamp(),
       });
@@ -361,6 +415,9 @@ export default function DealerDashboard({ user, onLogout }) {
       setQuantities({});
       setCheckoutVisible(false);
       setPaymentMethod("cash_on_delivery");
+
+      // CLEAR LOCATION AFTER ORDER IS PLACED
+      setDeliveryLocation(null);
 
       setDealerDetails((previous) => ({
         ...previous,
@@ -401,7 +458,9 @@ export default function DealerDashboard({ user, onLogout }) {
 
     Alert.alert(
       "Demo Online Payment",
-      `Amount: ₹${totalAmount.toLocaleString("en-IN")}\n\nThis is a simulated payment. No real money will be charged.`,
+      `Amount: ₹${totalAmount.toLocaleString(
+        "en-IN"
+      )}\n\nThis is a simulated payment. No real money will be charged.`,
       [
         {
           text: "Cancel",
@@ -502,15 +561,33 @@ export default function DealerDashboard({ user, onLogout }) {
     }
   };
 
+  /* ------------------------------ RENDER HELPERS ------------------------------ */
+
+  // QUANTITY STEPPER (shared styling)
+  const renderSectionHeader = (title, subtitle, actionLabel, onAction) => (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionHeaderText}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+      </View>
+
+      <TouchableOpacity
+        onPress={onAction}
+        style={styles.refreshButton}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.refreshText}>{actionLabel}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   // PRODUCT CARD
   const renderProductCard = (product) => {
     const quantity = quantities[product.id] || 0;
     const stock = getStock(product);
     const outOfStock = stock <= 0;
 
-    const dealerPrice = Number(
-      product.dealerPrice ?? product.price ?? 0
-    );
+    const dealerPrice = Number(product.dealerPrice ?? product.price ?? 0);
 
     return (
       <View key={product.id} style={styles.productCard}>
@@ -523,7 +600,6 @@ export default function DealerDashboard({ user, onLogout }) {
             />
           ) : (
             <View style={styles.imagePlaceholder}>
-              <Text style={{ fontSize: 30 }}>📦</Text>
               <Text style={styles.placeholderText}>No Image</Text>
             </View>
           )}
@@ -548,9 +624,7 @@ export default function DealerDashboard({ user, onLogout }) {
                 outOfStock && styles.outOfStockText,
               ]}
             >
-              {outOfStock
-                ? "OUT OF STOCK"
-                : `Available Stock: ${stock}`}
+              {outOfStock ? "OUT OF STOCK" : `Available Stock: ${stock}`}
             </Text>
           </View>
 
@@ -586,24 +660,41 @@ export default function DealerDashboard({ user, onLogout }) {
     );
   };
 
+  // PAYMENT OPTION
+  const renderPaymentOption = (value, title, description) => {
+    const selected = paymentMethod === value;
+
+    return (
+      <TouchableOpacity
+        style={[styles.paymentOption, selected && styles.selectedPayment]}
+        onPress={() => setPaymentMethod(value)}
+        activeOpacity={0.8}
+      >
+        <View style={styles.paymentRow}>
+          <View
+            style={[styles.radioOuter, selected && styles.radioOuterSelected]}
+          >
+            {selected && <View style={styles.radioInner} />}
+          </View>
+
+          <View style={styles.paymentTextWrapper}>
+            <Text style={styles.paymentOptionText}>{title}</Text>
+            <Text style={styles.paymentDescription}>{description}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   // PRODUCTS TAB
   const renderProducts = () => (
     <>
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>Wholesale Products</Text>
-          <Text style={styles.sectionSubtitle}>
-            Search and select products for your order
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          onPress={loadDealerData}
-          style={styles.refreshButton}
-        >
-          <Text style={styles.refreshText}>↻ Refresh</Text>
-        </TouchableOpacity>
-      </View>
+      {renderSectionHeader(
+        "Wholesale Products",
+        "Search and select products for your order",
+        "↻  Refresh",
+        loadDealerData
+      )}
 
       <View style={styles.searchContainer}>
         <Text style={styles.searchIcon}>⌕</Text>
@@ -629,7 +720,9 @@ export default function DealerDashboard({ user, onLogout }) {
 
       {filteredProducts.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>🔍</Text>
+          <View style={styles.emptyIconWrapper}>
+            <Text style={styles.emptyIcon}>?</Text>
+          </View>
           <Text style={styles.emptyTitle}>No products found</Text>
           <Text style={styles.emptyDescription}>
             Try another product name or category.
@@ -644,25 +737,18 @@ export default function DealerDashboard({ user, onLogout }) {
   // CART TAB
   const renderCart = () => (
     <>
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>My Cart</Text>
-          <Text style={styles.sectionSubtitle}>
-            {totalItems} selected item(s)
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          onPress={() => setActiveTab("products")}
-          style={styles.refreshButton}
-        >
-          <Text style={styles.refreshText}>+ Add More</Text>
-        </TouchableOpacity>
-      </View>
+      {renderSectionHeader(
+        "My Cart",
+        `${totalItems} selected item(s)`,
+        "+  Add More",
+        () => setActiveTab("products")
+      )}
 
       {selectedProducts.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>🛒</Text>
+          <View style={styles.emptyIconWrapper}>
+            <Text style={styles.emptyIcon}>0</Text>
+          </View>
           <Text style={styles.emptyTitle}>Your cart is empty</Text>
           <Text style={styles.emptyDescription}>
             Select products from the Products section to see them here.
@@ -679,9 +765,11 @@ export default function DealerDashboard({ user, onLogout }) {
         <>
           {selectedProducts.map((product) => {
             const quantity = quantities[product.id] || 0;
+
             const dealerPrice = Number(
               product.dealerPrice ?? product.price ?? 0
             );
+
             const stock = getStock(product);
 
             return (
@@ -695,7 +783,7 @@ export default function DealerDashboard({ user, onLogout }) {
                     />
                   ) : (
                     <View style={styles.cartImagePlaceholder}>
-                      <Text style={{ fontSize: 25 }}>📦</Text>
+                      <Text style={styles.placeholderText}>No Image</Text>
                     </View>
                   )}
 
@@ -787,6 +875,7 @@ export default function DealerDashboard({ user, onLogout }) {
               style={styles.placeOrderButton}
               onPress={placeBulkOrder}
               disabled={placingOrder}
+              activeOpacity={0.85}
             >
               <Text style={styles.placeOrderText}>
                 Proceed to Checkout →
@@ -807,6 +896,7 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={styles.formInput}
                 placeholder="Enter shop name"
+                placeholderTextColor={COLORS.muted}
                 value={dealerDetails.shopName}
                 onChangeText={(value) =>
                   updateDealerDetails("shopName", value)
@@ -817,6 +907,7 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={styles.formInput}
                 placeholder="Enter contact person name"
+                placeholderTextColor={COLORS.muted}
                 value={dealerDetails.contactPerson}
                 onChangeText={(value) =>
                   updateDealerDetails("contactPerson", value)
@@ -827,6 +918,7 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={styles.formInput}
                 placeholder="10-digit phone number"
+                placeholderTextColor={COLORS.muted}
                 keyboardType="phone-pad"
                 maxLength={10}
                 value={dealerDetails.phone}
@@ -839,6 +931,7 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={styles.formInput}
                 placeholder="Enter email address"
+                placeholderTextColor={COLORS.muted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={dealerDetails.email}
@@ -851,17 +944,96 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={[styles.formInput, styles.multilineInput]}
                 placeholder="Enter complete delivery address"
+                placeholderTextColor={COLORS.muted}
                 multiline
                 value={dealerDetails.address}
-                onChangeText={(value) =>
-                  updateDealerDetails("address", value)
-                }
+                onChangeText={(value) => {
+                  updateDealerDetails("address", value);
+
+                  // CLEAR THE MAP PIN IF ADDRESS IS EDITED
+                  setDeliveryLocation(null);
+                }}
               />
+
+              {/* MAP LOCATION PICKER */}
+              <Text style={styles.formLabel}>
+                Select Delivery Location on Map *
+              </Text>
+
+              <Text style={styles.mapDescription}>
+                Tap on the map to select your exact delivery location.
+              </Text>
+
+              <MapPicker
+                onLocationSelect={(location) => {
+                  if (
+                    !location ||
+                    location.latitude == null ||
+                    location.longitude == null
+                  ) {
+                    Alert.alert(
+                      "Location Error",
+                      "Please select a valid location on the map."
+                    );
+                    return;
+                  }
+
+                  const selectedLocation = {
+                    address: location.address || "",
+                    latitude: location.latitude,
+                    longitude: location.longitude,
+                  };
+
+                  setDeliveryLocation(selectedLocation);
+
+                  // FILL ADDRESS FROM MAP
+                  if (location.address) {
+                    updateDealerDetails("address", location.address);
+                  }
+
+                  Alert.alert(
+                    "Location Selected",
+                    "Your delivery location has been selected successfully."
+                  );
+                }}
+              />
+
+              {deliveryLocation && (
+                <View style={styles.locationSelectedBox}>
+                  <Text style={styles.locationSelectedText}>
+                    ✓ Delivery location selected
+                  </Text>
+
+                  {!!deliveryLocation.address && (
+                    <Text style={styles.coordinatesText}>
+                      {deliveryLocation.address}
+                    </Text>
+                  )}
+
+                  <Text style={styles.coordinatesText}>
+                    Latitude:{" "}
+                    {Number(deliveryLocation.latitude).toFixed(6)}
+                  </Text>
+
+                  <Text style={styles.coordinatesText}>
+                    Longitude:{" "}
+                    {Number(deliveryLocation.longitude).toFixed(6)}
+                  </Text>
+                </View>
+              )}
+
+              {!deliveryLocation && (
+                <Text style={styles.locationWarning}>
+                  Please select a location on the map before placing your
+                  order.
+                </Text>
+              )}
 
               <Text style={styles.formLabel}>GST Number (Optional)</Text>
               <TextInput
                 style={styles.formInput}
                 placeholder="Enter GST number"
+                placeholderTextColor={COLORS.muted}
                 autoCapitalize="characters"
                 value={dealerDetails.gstNumber}
                 onChangeText={(value) =>
@@ -873,6 +1045,7 @@ export default function DealerDashboard({ user, onLogout }) {
               <TextInput
                 style={[styles.formInput, styles.multilineInput]}
                 placeholder="Special delivery instructions?"
+                placeholderTextColor={COLORS.muted}
                 multiline
                 value={dealerDetails.notes}
                 onChangeText={(value) =>
@@ -892,37 +1065,17 @@ export default function DealerDashboard({ user, onLogout }) {
               {/* PAYMENT METHOD */}
               <Text style={styles.paymentHeading}>Payment Method</Text>
 
-              <TouchableOpacity
-                style={[
-                  styles.paymentOption,
-                  paymentMethod === "cash_on_delivery" &&
-                    styles.selectedPayment,
-                ]}
-                onPress={() => setPaymentMethod("cash_on_delivery")}
-              >
-                <Text style={styles.paymentOptionText}>
-                  {paymentMethod === "cash_on_delivery" ? "🔘" : "⚪"} Cash on Delivery
-                </Text>
-                <Text style={styles.paymentDescription}>
-                  Pay when your bulk order arrives.
-                </Text>
-              </TouchableOpacity>
+              {renderPaymentOption(
+                "cash_on_delivery",
+                "Cash on Delivery",
+                "Pay when your bulk order arrives."
+              )}
 
-              <TouchableOpacity
-                style={[
-                  styles.paymentOption,
-                  paymentMethod === "online_demo" &&
-                    styles.selectedPayment,
-                ]}
-                onPress={() => setPaymentMethod("online_demo")}
-              >
-                <Text style={styles.paymentOptionText}>
-                  {paymentMethod === "online_demo" ? "🔘" : "⚪"} Online Payment
-                </Text>
-                <Text style={styles.paymentDescription}>
-                  Simulated online payment.
-                </Text>
-              </TouchableOpacity>
+              {renderPaymentOption(
+                "online_demo",
+                "Online Payment",
+                "Simulated online payment."
+              )}
 
               {paymentMethod === "online_demo" && (
                 <View style={styles.demoNotice}>
@@ -940,6 +1093,7 @@ export default function DealerDashboard({ user, onLogout }) {
                 ]}
                 onPress={handlePayment}
                 disabled={placingOrder}
+                activeOpacity={0.85}
               >
                 {placingOrder ? (
                   <ActivityIndicator color={COLORS.white} />
@@ -971,25 +1125,18 @@ export default function DealerDashboard({ user, onLogout }) {
   // ORDER HISTORY
   const renderOrders = () => (
     <>
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>Order History</Text>
-          <Text style={styles.sectionSubtitle}>
-            Track and manage your wholesale orders
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          onPress={loadDealerData}
-          style={styles.refreshButton}
-        >
-          <Text style={styles.refreshText}>↻ Refresh</Text>
-        </TouchableOpacity>
-      </View>
+      {renderSectionHeader(
+        "Order History",
+        "Track and manage your wholesale orders",
+        "↻  Refresh",
+        loadDealerData
+      )}
 
       {orders.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>📦</Text>
+          <View style={styles.emptyIconWrapper}>
+            <Text style={styles.emptyIcon}>0</Text>
+          </View>
           <Text style={styles.emptyTitle}>No orders yet</Text>
           <Text style={styles.emptyDescription}>
             Your bulk orders will appear here.
@@ -1004,8 +1151,7 @@ export default function DealerDashboard({ user, onLogout }) {
         </View>
       ) : (
         orders.map((order) => {
-          const isPending =
-            order.status?.toLowerCase() === "pending";
+          const isPending = order.status?.toLowerCase() === "pending";
 
           const isCancelling = cancellingOrder === order.id;
 
@@ -1037,6 +1183,44 @@ export default function DealerDashboard({ user, onLogout }) {
                 Shop: {order.dealerName || "Not available"}
               </Text>
 
+              {/* DELIVERY LOCATION IN DEALER ORDER HISTORY */}
+              {order.deliveryLocation?.latitude != null &&
+              order.deliveryLocation?.longitude != null ? (
+                <View style={styles.orderLocationBox}>
+                  <Text style={styles.orderLocationTitle}>
+                    Delivery Location
+                  </Text>
+
+                  <Text style={styles.orderLocationAddress}>
+                    {order.deliveryLocation.address ||
+                      order.address ||
+                      "Address unavailable"}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.viewMapButton}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      const mapUrl =
+                        `https://www.google.com/maps?q=` +
+                        `${order.deliveryLocation.latitude},` +
+                        `${order.deliveryLocation.longitude}`;
+
+                      // Open Maps via the device browser
+                      Linking.openURL(mapUrl);
+                    }}
+                  >
+                    <Text style={styles.viewMapButtonText}>
+                      View Location on Map
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={styles.noLocationText}>
+                  Delivery location was not saved for this order.
+                </Text>
+              )}
+
               {/* PAYMENT DETAILS */}
               <View style={styles.paymentInfo}>
                 <Text style={styles.paymentHistoryText}>
@@ -1047,8 +1231,7 @@ export default function DealerDashboard({ user, onLogout }) {
                 </Text>
 
                 <Text style={styles.paymentHistoryText}>
-                  Payment Status:{" "}
-                  {order.paymentStatus || "pending"}
+                  Payment Status: {order.paymentStatus || "pending"}
                 </Text>
 
                 {order.paymentReference ? (
@@ -1059,13 +1242,8 @@ export default function DealerDashboard({ user, onLogout }) {
               </View>
 
               {order.items?.map((item, index) => (
-                <View
-                  key={`${order.id}-${index}`}
-                  style={styles.orderItem}
-                >
-                  <Text style={styles.orderItemName}>
-                    {item.name}
-                  </Text>
+                <View key={`${order.id}-${index}`} style={styles.orderItem}>
+                  <Text style={styles.orderItemName}>{item.name}</Text>
 
                   <Text style={styles.orderItemQuantity}>
                     {item.quantity} × ₹
@@ -1099,9 +1277,7 @@ export default function DealerDashboard({ user, onLogout }) {
                   {isCancelling ? (
                     <ActivityIndicator color={COLORS.red} />
                   ) : (
-                    <Text style={styles.cancelOrderText}>
-                      Cancel Order
-                    </Text>
+                    <Text style={styles.cancelOrderText}>Cancel Order</Text>
                   )}
                 </TouchableOpacity>
               )}
@@ -1119,10 +1295,29 @@ export default function DealerDashboard({ user, onLogout }) {
     </>
   );
 
-  // MAIN DASHBOARD
+  // TAB BUTTON
+  const renderTab = (key, label, onPress) => (
+    <TouchableOpacity
+      style={[styles.tab, activeTab === key && styles.activeTab]}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
+      <Text
+        style={[styles.tabText, activeTab === key && styles.activeTabText]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  /* --------------------------------- RENDER ---------------------------------- */
+
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.header}>
           <View>
             <Text style={styles.logo}>CALIFNCO.</Text>
@@ -1130,11 +1325,12 @@ export default function DealerDashboard({ user, onLogout }) {
           </View>
 
           <View style={styles.dealerIcon}>
-            <Text style={styles.dealerIconText}>🏪</Text>
+            <Text style={styles.dealerIconText}>DEALER</Text>
           </View>
         </View>
 
         <View style={styles.content}>
+          <Text style={styles.welcomeLabel}>WELCOME BACK</Text>
           <Text style={styles.welcome}>
             Welcome, {user?.name || "Dealer"}!
           </Text>
@@ -1162,70 +1358,24 @@ export default function DealerDashboard({ user, onLogout }) {
 
           {/* NAVIGATION */}
           <View style={styles.tabContainer}>
-            <TouchableOpacity
-              style={[
-                styles.tab,
-                activeTab === "products" && styles.activeTab,
-              ]}
-              onPress={() => {
-                setActiveTab("products");
-                setCheckoutVisible(false);
-              }}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === "products" && styles.activeTabText,
-                ]}
-              >
-                Products
-              </Text>
-            </TouchableOpacity>
+            {renderTab("products", "Products", () => {
+              setActiveTab("products");
+              setCheckoutVisible(false);
+            })}
 
-            <TouchableOpacity
-              style={[
-                styles.tab,
-                activeTab === "cart" && styles.activeTab,
-              ]}
-              onPress={() => setActiveTab("cart")}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === "cart" && styles.activeTabText,
-                ]}
-              >
-                Cart ({totalItems})
-              </Text>
-            </TouchableOpacity>
+            {renderTab("cart", `Cart (${totalItems})`, () =>
+              setActiveTab("cart")
+            )}
 
-            <TouchableOpacity
-              style={[
-                styles.tab,
-                activeTab === "orders" && styles.activeTab,
-              ]}
-              onPress={() => {
-                setActiveTab("orders");
-                setCheckoutVisible(false);
-              }}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === "orders" && styles.activeTabText,
-                ]}
-              >
-                My Orders
-              </Text>
-            </TouchableOpacity>
+            {renderTab("orders", "My Orders", () => {
+              setActiveTab("orders");
+              setCheckoutVisible(false);
+            })}
           </View>
 
           {loading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator
-                size="large"
-                color={COLORS.primary}
-              />
+              <ActivityIndicator size="large" color={COLORS.primary} />
               <Text style={styles.loadingText}>
                 Loading dealer dashboard...
               </Text>
@@ -1241,6 +1391,7 @@ export default function DealerDashboard({ user, onLogout }) {
           <TouchableOpacity
             style={styles.logout}
             onPress={onLogout}
+            activeOpacity={0.85}
           >
             <Text style={styles.logoutText}>Sign Out</Text>
           </TouchableOpacity>
@@ -1252,54 +1403,78 @@ export default function DealerDashboard({ user, onLogout }) {
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*                                   STYLES                                   */
+/* -------------------------------------------------------------------------- */
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.cream,
+    backgroundColor: COLORS.background,
   },
+
+  /* Header */
   header: {
     backgroundColor: COLORS.primary,
-    padding: 25,
+    paddingHorizontal: 24,
     paddingTop: 55,
+    paddingBottom: 22,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    ...SHADOW,
   },
   logo: {
     color: COLORS.white,
-    fontSize: 25,
+    fontSize: 24,
     fontWeight: "900",
-    letterSpacing: 2,
+    letterSpacing: 2.5,
   },
   subtitle: {
-    color: "#D9E5D9",
+    color: "#C8D8CA",
     marginTop: 6,
-    letterSpacing: 2,
-    fontSize: 12,
+    letterSpacing: 2.5,
+    fontSize: 11,
+    fontWeight: "600",
   },
   dealerIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.white,
     alignItems: "center",
     justifyContent: "center",
   },
   dealerIconText: {
-    fontSize: 25,
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.5,
   },
+
+  /* Content / welcome */
   content: {
     padding: 22,
+  },
+  welcomeLabel: {
+    color: COLORS.secondary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 2,
   },
   welcome: {
     color: COLORS.primary,
     fontSize: 24,
     fontWeight: "800",
+    marginTop: SPACING.xs,
   },
   description: {
     color: COLORS.muted,
-    marginTop: 8,
+    marginTop: 6,
+    fontSize: 13,
   },
+
+  /* Stats */
   statsContainer: {
     flexDirection: "row",
     gap: 10,
@@ -1309,8 +1484,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.white,
     paddingVertical: 17,
-    borderRadius: 13,
+    borderRadius: RADIUS.md,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   statNumber: {
     color: COLORS.primary,
@@ -1321,18 +1499,21 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     fontSize: 11,
     marginTop: 5,
+    fontWeight: "600",
   },
+
+  /* Tabs */
   tabContainer: {
     flexDirection: "row",
     backgroundColor: "#DCE5D9",
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     padding: 5,
     marginTop: 25,
     marginBottom: 22,
   },
   tab: {
     flex: 1,
-    paddingVertical: 13,
+    paddingVertical: 12,
     paddingHorizontal: 3,
     borderRadius: 9,
     alignItems: "center",
@@ -1348,11 +1529,17 @@ const styles = StyleSheet.create({
   activeTabText: {
     color: COLORS.white,
   },
+
+  /* Section headers */
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 15,
+  },
+  sectionHeaderText: {
+    flex: 1,
+    paddingRight: SPACING.md,
   },
   sectionTitle: {
     color: COLORS.primary,
@@ -1366,27 +1553,30 @@ const styles = StyleSheet.create({
   },
   refreshButton: {
     backgroundColor: COLORS.light,
-    padding: 9,
-    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.sm,
   },
   refreshText: {
     color: COLORS.primary,
     fontWeight: "700",
     fontSize: 12,
   },
+
+  /* Search */
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: "#DCE5D9",
-    borderRadius: 12,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 14,
     marginBottom: 12,
     height: 50,
   },
   searchIcon: {
-    fontSize: 25,
+    fontSize: 22,
     color: COLORS.secondary,
     marginRight: 10,
   },
@@ -1398,7 +1588,7 @@ const styles = StyleSheet.create({
   },
   clearSearch: {
     color: COLORS.muted,
-    fontSize: 17,
+    fontSize: 16,
     padding: 5,
   },
   resultsText: {
@@ -1407,11 +1597,16 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     fontWeight: "600",
   },
+
+  /* Product card */
   productCard: {
     backgroundColor: COLORS.white,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
     marginBottom: 13,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   productTop: {
     flexDirection: "row",
@@ -1434,9 +1629,10 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   placeholderText: {
-    fontSize: 9,
+    fontSize: 10,
     color: COLORS.muted,
-    marginTop: 4,
+    fontWeight: "600",
+    letterSpacing: 0.5,
   },
   productInfo: {
     flex: 1,
@@ -1473,6 +1669,8 @@ const styles = StyleSheet.create({
     color: COLORS.red,
     fontWeight: "800",
   },
+
+  /* Quantity */
   quantityBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -1484,7 +1682,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     width: 29,
     height: 31,
-    borderRadius: 8,
+    borderRadius: RADIUS.sm,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1503,11 +1701,16 @@ const styles = StyleSheet.create({
     minWidth: 27,
     textAlign: "center",
   },
+
+  /* Cart */
   cartCard: {
     backgroundColor: COLORS.white,
     padding: 15,
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
     marginBottom: 13,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   cartItem: {
     flexDirection: "row",
@@ -1564,11 +1767,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
   },
+
+  /* Order summary */
   orderSummary: {
     backgroundColor: COLORS.white,
     padding: 20,
-    borderRadius: 15,
+    borderRadius: RADIUS.lg,
     marginTop: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   summaryTitle: {
     color: COLORS.primary,
@@ -1591,7 +1799,7 @@ const styles = StyleSheet.create({
   },
   summaryTotalRow: {
     borderTopWidth: 1,
-    borderTopColor: "#E5EBDD",
+    borderTopColor: COLORS.light,
     paddingTop: 14,
     marginTop: 5,
     flexDirection: "row",
@@ -1610,7 +1818,7 @@ const styles = StyleSheet.create({
   placeOrderButton: {
     backgroundColor: COLORS.primary,
     padding: 16,
-    borderRadius: 10,
+    borderRadius: RADIUS.md,
     alignItems: "center",
     marginTop: 20,
   },
@@ -1622,12 +1830,17 @@ const styles = StyleSheet.create({
   disabledButton: {
     opacity: 0.6,
   },
+
+  /* Checkout */
   checkoutCard: {
     backgroundColor: COLORS.white,
     padding: 20,
-    borderRadius: 15,
+    borderRadius: RADIUS.lg,
     marginTop: 18,
     marginBottom: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   checkoutTitle: {
     color: COLORS.primary,
@@ -1648,10 +1861,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   formInput: {
-    backgroundColor: "#F7F8F4",
+    backgroundColor: COLORS.inputBg,
     borderWidth: 1,
-    borderColor: "#DCE5D9",
-    borderRadius: 9,
+    borderColor: COLORS.border,
+    borderRadius: 10,
     padding: 13,
     color: COLORS.text,
     fontSize: 14,
@@ -1660,9 +1873,39 @@ const styles = StyleSheet.create({
     minHeight: 85,
     textAlignVertical: "top",
   },
+  mapDescription: {
+    color: COLORS.muted,
+    fontSize: 12,
+    marginBottom: 10,
+    lineHeight: 18,
+  },
+  locationSelectedBox: {
+    backgroundColor: COLORS.tint,
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: COLORS.light,
+  },
+  locationSelectedText: {
+    color: COLORS.secondary,
+    fontSize: 13,
+    fontWeight: "800",
+    marginBottom: 5,
+  },
+  coordinatesText: {
+    color: COLORS.muted,
+    fontSize: 11,
+    marginTop: 3,
+  },
+  locationWarning: {
+    color: COLORS.amber,
+    fontSize: 12,
+    marginTop: 8,
+  },
   checkoutTotal: {
     borderTopWidth: 1,
-    borderTopColor: "#E5EBDD",
+    borderTopColor: COLORS.light,
     marginTop: 22,
     paddingTop: 17,
     flexDirection: "row",
@@ -1679,24 +1922,53 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "900",
   },
+
+  /* Payment */
   paymentHeading: {
     color: COLORS.primary,
     fontSize: 17,
     fontWeight: "900",
     marginTop: 22,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   paymentOption: {
     borderWidth: 1,
-    borderColor: "#DCE5D9",
-    borderRadius: 10,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
     padding: 14,
     marginTop: 10,
+    backgroundColor: COLORS.white,
   },
   selectedPayment: {
     borderColor: COLORS.secondary,
-    backgroundColor: "#F0F6F0",
+    backgroundColor: COLORS.tint,
     borderWidth: 2,
+  },
+  paymentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  radioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.muted,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  radioOuterSelected: {
+    borderColor: COLORS.primary,
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.primary,
+  },
+  paymentTextWrapper: {
+    flex: 1,
   },
   paymentOptionText: {
     color: COLORS.primary,
@@ -1706,12 +1978,12 @@ const styles = StyleSheet.create({
   paymentDescription: {
     color: COLORS.muted,
     fontSize: 12,
-    marginTop: 5,
+    marginTop: 4,
   },
   demoNotice: {
-    backgroundColor: "#FFF5DF",
+    backgroundColor: COLORS.amberTint,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: RADIUS.sm,
     marginTop: 12,
   },
   demoNoticeText: {
@@ -1720,9 +1992,9 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   paymentInfo: {
-    backgroundColor: "#F0F6F0",
+    backgroundColor: COLORS.tint,
     padding: 10,
-    borderRadius: 8,
+    borderRadius: RADIUS.sm,
     marginBottom: 12,
   },
   paymentHistoryText: {
@@ -1740,14 +2012,28 @@ const styles = StyleSheet.create({
     color: COLORS.red,
     fontWeight: "700",
   },
+
+  /* Empty state */
   emptyCard: {
     backgroundColor: COLORS.white,
     padding: 30,
-    borderRadius: 15,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  emptyIconWrapper: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.light,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyIcon: {
-    fontSize: 38,
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.secondary,
   },
   emptyTitle: {
     color: COLORS.primary,
@@ -1763,19 +2049,25 @@ const styles = StyleSheet.create({
   },
   browseButton: {
     backgroundColor: COLORS.primary,
-    padding: 12,
-    borderRadius: 9,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: 10,
     marginTop: 18,
   },
   browseButtonText: {
     color: COLORS.white,
     fontWeight: "700",
   },
+
+  /* Orders */
   orderCard: {
     backgroundColor: COLORS.white,
     padding: 17,
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
     marginBottom: 15,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
   },
   orderHeader: {
     flexDirection: "row",
@@ -1800,15 +2092,16 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   statusBadge: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
   },
   statusText: {
     color: COLORS.white,
     fontSize: 10,
     fontWeight: "800",
     textTransform: "capitalize",
+    letterSpacing: 0.3,
   },
   orderItem: {
     flexDirection: "row",
@@ -1828,7 +2121,7 @@ const styles = StyleSheet.create({
   },
   orderTotalRow: {
     borderTopWidth: 1,
-    borderTopColor: "#E5EBDD",
+    borderTopColor: COLORS.light,
     paddingTop: 13,
     marginTop: 8,
     flexDirection: "row",
@@ -1848,12 +2141,48 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 12,
   },
+  orderLocationBox: {
+    backgroundColor: COLORS.tint,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.light,
+  },
+  orderLocationTitle: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  orderLocationAddress: {
+    color: COLORS.secondary,
+    fontSize: 12,
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  viewMapButton: {
+    backgroundColor: COLORS.primary,
+    padding: 10,
+    borderRadius: RADIUS.sm,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  viewMapButtonText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  noLocationText: {
+    color: COLORS.muted,
+    fontSize: 11,
+    marginBottom: 12,
+  },
   cancelOrderButton: {
     borderWidth: 1,
     borderColor: COLORS.red,
-    backgroundColor: "#FFF6F4",
+    backgroundColor: COLORS.redTint,
     padding: 12,
-    borderRadius: 9,
+    borderRadius: 10,
     alignItems: "center",
     marginTop: 16,
   },
@@ -1868,6 +2197,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginTop: 14,
   },
+
+  /* Loading / footer */
   loadingContainer: {
     padding: 45,
     alignItems: "center",
@@ -1879,7 +2210,7 @@ const styles = StyleSheet.create({
   logout: {
     backgroundColor: COLORS.primary,
     padding: 15,
-    borderRadius: 10,
+    borderRadius: RADIUS.md,
     alignItems: "center",
     marginTop: 30,
   },
@@ -1893,5 +2224,6 @@ const styles = StyleSheet.create({
     marginTop: 20,
     marginBottom: 20,
     fontSize: 11,
+    letterSpacing: 0.5,
   },
 });

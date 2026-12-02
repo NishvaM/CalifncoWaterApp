@@ -9,7 +9,10 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Razorpay configuration from Render environment variables
+// ========================================
+// RAZORPAY CONFIGURATION
+// ========================================
+
 const razorpay =
   process.env.RAZORPAY_KEY_ID &&
   process.env.RAZORPAY_KEY_SECRET
@@ -19,12 +22,18 @@ const razorpay =
       })
     : null;
 
-// Test route
+// ========================================
+// HOME ROUTE
+// ========================================
+
 app.get("/", (req, res) => {
   res.send("Califnco Notification and Payment Server is running!");
 });
 
-// Check Razorpay configuration
+// ========================================
+// PAYMENT STATUS
+// ========================================
+
 app.get("/payment-status", (req, res) => {
   res.json({
     success: true,
@@ -33,7 +42,10 @@ app.get("/payment-status", (req, res) => {
   });
 });
 
-// Create Razorpay order
+// ========================================
+// CREATE RAZORPAY ORDER
+// ========================================
+
 app.post("/create-razorpay-order", async (req, res) => {
   try {
     if (!razorpay) {
@@ -43,46 +55,76 @@ app.post("/create-razorpay-order", async (req, res) => {
       });
     }
 
-    const { amount, receipt } = req.body;
+    const { amount, receipt } = req.body || {};
 
-    // Amount must be in paise: ₹100 = 10000 paise
+    console.log("Create Razorpay order request:", {
+      amount,
+      amountType: typeof amount,
+    });
+
+    // Accept number or numeric string.
+    // Amount must be in paise.
+    // ₹100 = 10000 paise.
+
+    const orderAmount = Number(amount);
+
     if (
-      !Number.isInteger(amount) ||
-      amount <= 0
+      !Number.isSafeInteger(orderAmount) ||
+      orderAmount <= 0
     ) {
       return res.status(400).json({
         success: false,
-        message: "A valid amount in paise is required",
+        message: "Invalid amount. Send a positive integer amount in paise.",
+        receivedAmount: amount,
       });
     }
 
+    const orderReceipt =
+      receipt || `califnco_${Date.now()}`;
+
     const order = await razorpay.orders.create({
-      amount,
+      amount: orderAmount,
       currency: "INR",
-      receipt: receipt || `califnco_${Date.now()}`,
+      receipt: String(orderReceipt),
     });
 
-    return res.json({
+    console.log("Razorpay order created:", order.id);
+
+    return res.status(200).json({
       success: true,
       order,
       keyId: process.env.RAZORPAY_KEY_ID,
     });
   } catch (error) {
-    console.error("Razorpay order creation error:", error);
+    console.error("Razorpay order creation failed:", {
+      message: error.message,
+      statusCode: error.statusCode,
+      code: error.error?.code,
+      description: error.error?.description,
+      reason: error.error?.reason,
+    });
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: "Could not create Razorpay order",
+      message:
+        error.error?.description ||
+        error.message ||
+        "Could not create Razorpay order",
+      code: error.error?.code || null,
     });
   }
 });
 
-// Verify Razorpay payment
+// ========================================
+// VERIFY RAZORPAY PAYMENT
+// ========================================
+
 app.post("/verify-razorpay-payment", async (req, res) => {
   try {
     if (!razorpay) {
       return res.status(500).json({
         success: false,
+        verified: false,
         message: "Razorpay is not configured on the server",
       });
     }
@@ -91,7 +133,7 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature,
-    } = req.body;
+    } = req.body || {};
 
     if (
       !razorpay_order_id ||
@@ -100,11 +142,12 @@ app.post("/verify-razorpay-payment", async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
+        verified: false,
         message: "Missing Razorpay payment details",
       });
     }
 
-    // Create the expected signature
+    // Generate expected payment signature
     const generatedSignature = crypto
       .createHmac(
         "sha256",
@@ -115,7 +158,6 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       )
       .digest("hex");
 
-    // Compare signatures safely
     const expectedBuffer = Buffer.from(
       generatedSignature,
       "hex"
@@ -126,6 +168,7 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       "hex"
     );
 
+    // Compare signatures safely
     if (
       expectedBuffer.length !== receivedBuffer.length ||
       !crypto.timingSafeEqual(
@@ -140,7 +183,7 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       });
     }
 
-    // Fetch payment from Razorpay to confirm its status
+    // Fetch payment from Razorpay
     const payment = await razorpay.payments.fetch(
       razorpay_payment_id
     );
@@ -162,6 +205,11 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       });
     }
 
+    console.log(
+      "Razorpay payment verified:",
+      razorpay_payment_id
+    );
+
     return res.json({
       success: true,
       verified: true,
@@ -171,20 +219,36 @@ app.post("/verify-razorpay-payment", async (req, res) => {
       message: "Payment verified successfully",
     });
   } catch (error) {
-    console.error("Razorpay verification error:", error);
+    console.error("Razorpay verification error:", {
+      message: error.message,
+      statusCode: error.statusCode,
+      code: error.error?.code,
+      description: error.error?.description,
+    });
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
       verified: false,
-      message: "Could not verify Razorpay payment",
+      message:
+        error.error?.description ||
+        error.message ||
+        "Could not verify Razorpay payment",
     });
   }
 });
 
-// Send Expo push notification
+// ========================================
+// SEND EXPO PUSH NOTIFICATION
+// ========================================
+
 app.post("/send-notification", async (req, res) => {
   try {
-    const { expoPushToken, title, body, data } = req.body;
+    const {
+      expoPushToken,
+      title,
+      body,
+      data,
+    } = req.body || {};
 
     if (!expoPushToken) {
       return res.status(400).json({
@@ -193,6 +257,7 @@ app.post("/send-notification", async (req, res) => {
       });
     }
 
+    // Validate Expo push token
     if (
       !/^ExponentPushToken\[.+\]$/.test(expoPushToken) &&
       !/^ExpoPushToken\[.+\]$/.test(expoPushToken)
@@ -229,6 +294,8 @@ app.post("/send-notification", async (req, res) => {
       !response.ok ||
       result.data?.status === "error"
     ) {
+      console.error("Expo notification error:", result);
+
       return res.status(502).json({
         success: false,
         message: "Expo could not accept the notification",
@@ -236,7 +303,7 @@ app.post("/send-notification", async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       message: "Notification accepted by Expo",
       result,
@@ -244,12 +311,16 @@ app.post("/send-notification", async (req, res) => {
   } catch (error) {
     console.error("Notification error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
   }
 });
+
+// ========================================
+// START SERVER
+// ========================================
 
 const PORT = process.env.PORT || 5000;
 

@@ -22,3 +22,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+EXPO_PUBLIC_RAZORPAY_KEY_ID=rzp_test_TtgBajaIj8sHhn
+

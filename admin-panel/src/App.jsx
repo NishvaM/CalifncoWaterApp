@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   signInWithEmailAndPassword,
@@ -114,24 +113,26 @@ function App() {
   // Admin pages
   if (admin) {
     return (
-      <div>
+      <div className="ap">
+        <style>{css}</style>
+
         {[
           "products",
           "orders",
           "dealers",
           "services",
         ].includes(currentPage) ? (
-          <div style={styles.productsPage}>
-            <div style={styles.topBar}>
+          <div className="ap-shell">
+            <div className="ap-topbar">
               <button
-                style={styles.backButton}
+                className="ap-btn ap-btn-outline"
                 onClick={() => setCurrentPage("dashboard")}
               >
                 ← Back to Dashboard
               </button>
 
               <button
-                style={styles.logoutButton}
+                className="ap-btn ap-btn-primary"
                 onClick={handleLogout}
               >
                 Logout
@@ -150,9 +151,9 @@ function App() {
               onNavigate={handleNavigation}
             />
 
-            <div style={styles.logoutContainer}>
+            <div className="ap-logout">
               <button
-                style={styles.logoutButton}
+                className="ap-btn ap-btn-primary"
                 onClick={handleLogout}
               >
                 Logout
@@ -166,186 +167,162 @@ function App() {
 
   // Admin Login
   return (
-    <div style={styles.page}>
-      <div style={styles.card}>
-        <h1 style={styles.logo}>CALIFNCO.</h1>
-        <p style={styles.subtitle}>ADMINISTRATION PANEL</p>
+    <div className="ap ap-login">
+      <style>{css}</style>
 
-        <h2 style={styles.heading}>Welcome Back</h2>
-        <p style={styles.description}>
+      <div className="ap-card">
+        <h1 className="ap-logo">CALIFNCO.</h1>
+        <p className="ap-tagline">ADMINISTRATION PANEL</p>
+
+        <h2 className="ap-heading">Welcome Back</h2>
+        <p className="ap-description">
           Sign in to manage your business
         </p>
 
         <form onSubmit={handleLogin}>
-          <label style={styles.label}>Email Address</label>
-          <input
-            style={styles.input}
-            type="email"
-            placeholder="Enter admin email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <div className="ap-field">
+            <label htmlFor="email">Email Address</label>
+            <input
+              id="email"
+              type="email"
+              placeholder="Enter admin email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
 
-          <label style={styles.label}>Password</label>
-          <input
-            style={styles.input}
-            type="password"
-            placeholder="Enter password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          <div className="ap-field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              placeholder="Enter password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
 
-          {error && <p style={styles.error}>{error}</p>}
+          {error && (
+            <p className="ap-error" role="alert">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
-            style={styles.loginButton}
+            className="ap-btn ap-btn-primary ap-btn-block"
             disabled={loading}
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
 
-        <p style={styles.footer}>
-          Secure Administrator Access
-        </p>
+        <p className="ap-footer">Secure Administrator Access</p>
       </div>
     </div>
   );
 }
 
-const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "#F5F0E5",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "20px",
-    fontFamily: "Arial, sans-serif",
-  },
+const css = `
+.ap {
+  --green-900: #173F35;
+  --green-600: #47745B;
+  --red-600: #A33D35;
+  --ink: #24352D;
+  --muted: #6B7A71;
+  --line: #E1E7E1;
+  --canvas: #F4F2EB;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  line-height: 1.5;
+}
+.ap *, .ap *::before, .ap *::after { box-sizing: border-box; }
 
-  card: {
-    width: "100%",
-    maxWidth: "420px",
-    background: "#FFFFFF",
-    padding: "40px",
-    borderRadius: "18px",
-    boxShadow: "0 10px 35px rgba(23,63,53,0.10)",
-  },
+/* Buttons */
+.ap-btn {
+  font: inherit; font-size: 14px; font-weight: 600;
+  padding: 10px 18px; border: 1px solid transparent; border-radius: 8px;
+  cursor: pointer; transition: background .15s, border-color .15s;
+}
+.ap-btn:focus-visible { outline: 3px solid rgba(71, 116, 91, 0.35); outline-offset: 2px; }
+.ap-btn:disabled { opacity: .6; cursor: not-allowed; }
+.ap-btn-primary { background: var(--green-900); color: #fff; }
+.ap-btn-primary:hover:not(:disabled) { background: #0F2D25; }
+.ap-btn-outline { background: #fff; color: var(--green-900); border-color: #CFD8CF; }
+.ap-btn-outline:hover { background: #F2F6F2; border-color: var(--green-600); }
+.ap-btn-block { width: 100%; padding: 13px 18px; font-size: 15px; margin-top: 24px; }
 
-  logo: {
-    color: "#173F35",
-    fontSize: "32px",
-    fontWeight: "900",
-    textAlign: "center",
-    marginBottom: "5px",
-  },
+/* Signed-in shell */
+.ap-shell { min-height: 100vh; background: var(--canvas); }
+.ap-topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 16px clamp(16px, 4vw, 48px);
+  background: rgba(255, 255, 255, 0.7);
+  border-bottom: 1px solid var(--line);
+}
+.ap-logout {
+  background: var(--canvas);
+  padding: 0 clamp(16px, 4vw, 48px) 28px;
+  display: flex; justify-content: flex-end;
+}
 
-  subtitle: {
-    color: "#849187",
-    textAlign: "center",
-    fontSize: "11px",
-    letterSpacing: "3px",
-    marginBottom: "35px",
-  },
+/* Login */
+.ap-login {
+  min-height: 100vh; padding: 20px;
+  display: flex; align-items: center; justify-content: center;
+}
+.ap-card {
+  width: 100%; max-width: 420px;
+  background: #fff; padding: 40px;
+  border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 12px 36px rgba(23, 63, 53, 0.10);
+}
+.ap-logo {
+  margin: 0 0 6px; text-align: center;
+  font-size: 30px; font-weight: 800; letter-spacing: 0.02em;
+  color: var(--green-900);
+}
+.ap-tagline {
+  margin: 0 0 28px; padding-bottom: 28px; text-align: center;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px; letter-spacing: 0.18em; color: var(--muted);
+}
+.ap-heading { margin: 0 0 4px; font-size: 22px; font-weight: 650; color: var(--green-900); }
+.ap-description { margin: 0 0 8px; color: var(--muted); font-size: 14.5px; }
 
-  heading: {
-    color: "#173F35",
-    fontSize: "25px",
-    marginBottom: "5px",
-  },
+.ap-field { margin-top: 16px; display: flex; flex-direction: column; }
+.ap-field label { margin-bottom: 6px; font-size: 13.5px; font-weight: 600; }
+.ap-field input {
+  width: 100%; padding: 12px 14px;
+  font: inherit; font-size: 14px; color: var(--ink);
+  background: #FCFDFC; border: 1px solid #CFD8CF; border-radius: 8px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.ap-field input::placeholder { color: #9AA79F; }
+.ap-field input:focus {
+  outline: none; border-color: var(--green-600);
+  box-shadow: 0 0 0 3px rgba(71, 116, 91, 0.18);
+}
 
-  description: {
-    color: "#849187",
-    marginBottom: "25px",
-  },
+.ap-error {
+  margin: 16px 0 0; padding: 10px 12px; border-radius: 8px;
+  background: #F9E8E6; color: var(--red-600);
+  font-size: 13.5px; font-weight: 600;
+}
+.ap-footer { margin: 24px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
 
-  label: {
-    display: "block",
-    color: "#24352D",
-    fontWeight: "600",
-    marginBottom: "8px",
-    marginTop: "18px",
-  },
-
-  input: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "14px",
-    border: "1px solid #D9E1D9",
-    borderRadius: "9px",
-    fontSize: "14px",
-    outlineColor: "#47745B",
-  },
-
-  loginButton: {
-    width: "100%",
-    padding: "15px",
-    background: "#173F35",
-    color: "#FFFFFF",
-    border: "none",
-    borderRadius: "9px",
-    fontSize: "16px",
-    fontWeight: "bold",
-    cursor: "pointer",
-    marginTop: "25px",
-  },
-
-  error: {
-    color: "#C0392B",
-    fontSize: "13px",
-    marginTop: "15px",
-  },
-
-  footer: {
-    textAlign: "center",
-    color: "#849187",
-    fontSize: "12px",
-    marginTop: "25px",
-  },
-
-  logoutContainer: {
-    background: "#F5F0E5",
-    padding: "0 5% 25px",
-    display: "flex",
-    justifyContent: "flex-end",
-  },
-
-  productsPage: {
-    minHeight: "100vh",
-    background: "#F5F0E5",
-  },
-
-  topBar: {
-    padding: "20px 5%",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  backButton: {
-    background: "#FFFFFF",
-    color: "#173F35",
-    border: "1px solid #D9E1D9",
-    padding: "11px 18px",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontWeight: "bold",
-  },
-
-  logoutButton: {
-    background: "#173F35",
-    color: "#FFFFFF",
-    border: "none",
-    padding: "12px 22px",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontWeight: "bold",
-  },
-};
+@media (max-width: 480px) {
+  .ap-card { padding: 28px 22px; }
+  .ap-topbar .ap-btn { padding: 10px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ap * { transition: none !important; }
+}
+`;
 
 export default App;

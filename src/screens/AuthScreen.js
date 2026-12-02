@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import {
   View,
@@ -11,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StatusBar,
 } from "react-native";
 
 import {
@@ -29,12 +29,15 @@ import { auth, db } from "../firebase/firebaseConfig";
 
 const COLORS = {
   primary: "#173F35",
+  primaryDark: "#0F2B24",
   secondary: "#47745B",
   cream: "#F5F0E5",
   white: "#FFFFFF",
   text: "#24352D",
   muted: "#849187",
   border: "#D9CDB8",
+  inputBg: "#F8F6F0",
+  softGreen: "#E5EBDD",
 };
 
 export default function AuthScreen() {
@@ -44,6 +47,7 @@ export default function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [focusedField, setFocusedField] = useState("");
 
   const handleAuth = async () => {
     if (!email.trim() || !password.trim()) {
@@ -157,12 +161,25 @@ export default function AuthScreen() {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* BRAND HEADER */}
         <View style={styles.header}>
+          <View style={styles.brandMark}>
+            <Text style={styles.brandMarkText}>C</Text>
+          </View>
+
           <Text style={styles.logo}>CALIFNCO.</Text>
+          <View style={styles.taglineRule} />
           <Text style={styles.tagline}>Pure Water. Better Living.</Text>
         </View>
 
+        {/* FORM CARD */}
         <View style={styles.card}>
           <Text style={styles.heading}>
             {isLogin ? "Welcome Back" : "Create Account"}
@@ -180,6 +197,7 @@ export default function AuthScreen() {
             {["customer", "dealer"].map((item) => (
               <TouchableOpacity
                 key={item}
+                activeOpacity={0.85}
                 style={[
                   styles.roleButton,
                   role === item && styles.roleSelected,
@@ -202,38 +220,57 @@ export default function AuthScreen() {
             <>
               <Text style={styles.label}>FULL NAME</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  focusedField === "name" && styles.inputFocused,
+                ]}
                 placeholder="Enter your full name"
                 placeholderTextColor={COLORS.muted}
                 value={name}
                 onChangeText={setName}
+                onFocus={() => setFocusedField("name")}
+                onBlur={() => setFocusedField("")}
               />
             </>
           )}
 
           <Text style={styles.label}>EMAIL ADDRESS</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              focusedField === "email" && styles.inputFocused,
+            ]}
             placeholder="Enter your email"
             placeholderTextColor={COLORS.muted}
             keyboardType="email-address"
             autoCapitalize="none"
             value={email}
             onChangeText={setEmail}
+            onFocus={() => setFocusedField("email")}
+            onBlur={() => setFocusedField("")}
           />
 
           <Text style={styles.label}>PASSWORD</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              focusedField === "password" && styles.inputFocused,
+            ]}
             placeholder="Enter your password"
             placeholderTextColor={COLORS.muted}
             secureTextEntry
             value={password}
             onChangeText={setPassword}
+            onFocus={() => setFocusedField("password")}
+            onBlur={() => setFocusedField("")}
           />
 
           <TouchableOpacity
-            style={styles.submitButton}
+            activeOpacity={0.85}
+            style={[
+              styles.submitButton,
+              loading && styles.submitButtonDisabled,
+            ]}
             onPress={handleAuth}
             disabled={loading}
           >
@@ -245,6 +282,12 @@ export default function AuthScreen() {
               </Text>
             )}
           </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OR</Text>
+            <View style={styles.dividerLine} />
+          </View>
 
           <TouchableOpacity
             style={styles.switchButton}
@@ -261,9 +304,7 @@ export default function AuthScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.footer}>
-          CALIFNCO © 2026
-        </Text>
+        <Text style={styles.footer}>CALIFNCO © 2026</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -276,108 +317,192 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flexGrow: 1,
-    justifyContent: "center",
-    padding: 24,
+    paddingBottom: 30,
   },
+
+  // HEADER
   header: {
+    backgroundColor: COLORS.primary,
     alignItems: "center",
-    marginBottom: 30,
+    paddingTop: 70,
+    paddingBottom: 90,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+  },
+  brandMark: {
+    width: 58,
+    height: 58,
+    borderRadius: 16,
+    backgroundColor: COLORS.cream,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  brandMarkText: {
+    color: COLORS.primary,
+    fontSize: 28,
+    fontWeight: "900",
   },
   logo: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: "900",
-    color: COLORS.primary,
-    letterSpacing: 3,
+    color: COLORS.white,
+    letterSpacing: 4,
+  },
+  taglineRule: {
+    width: 36,
+    height: 2,
+    backgroundColor: COLORS.secondary,
+    borderRadius: 2,
+    marginTop: 12,
+    marginBottom: 10,
   },
   tagline: {
-    fontSize: 13,
-    color: COLORS.secondary,
-    marginTop: 7,
+    fontSize: 12,
+    color: "#D9E5D9",
+    letterSpacing: 1.5,
   },
+
+  // CARD
   card: {
     backgroundColor: COLORS.white,
+    marginHorizontal: 22,
+    marginTop: -55,
     padding: 24,
-    borderRadius: 22,
-    elevation: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#EDE6D6",
+    shadowColor: "#0F2B24",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 6,
   },
   heading: {
-    fontSize: 27,
+    fontSize: 24,
     fontWeight: "800",
     color: COLORS.primary,
+    letterSpacing: 0.2,
   },
   subtitle: {
     fontSize: 13,
     color: COLORS.muted,
-    marginTop: 8,
-    marginBottom: 25,
+    marginTop: 6,
+    marginBottom: 14,
+    lineHeight: 19,
   },
   label: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "800",
-    color: COLORS.primary,
-    letterSpacing: 1,
-    marginBottom: 9,
-    marginTop: 14,
+    color: COLORS.secondary,
+    letterSpacing: 1.4,
+    marginBottom: 8,
+    marginTop: 16,
   },
+
+  // ROLE SELECTOR (SEGMENTED)
   roleContainer: {
     flexDirection: "row",
-    gap: 12,
+    backgroundColor: COLORS.softGreen,
+    borderRadius: 12,
+    padding: 4,
   },
   roleButton: {
     flex: 1,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 11,
+    paddingVertical: 12,
+    borderRadius: 9,
     alignItems: "center",
   },
   roleSelected: {
     backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    shadowColor: "#0F2B24",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   roleText: {
-    color: COLORS.text,
-    fontWeight: "600",
+    color: COLORS.primary,
+    fontWeight: "700",
+    fontSize: 13.5,
     textTransform: "capitalize",
   },
   roleTextSelected: {
     color: COLORS.white,
   },
+
+  // INPUTS
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 11,
-    padding: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
     fontSize: 14,
     color: COLORS.text,
-    backgroundColor: COLORS.cream,
+    backgroundColor: COLORS.inputBg,
   },
+  inputFocused: {
+    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.white,
+  },
+
+  // BUTTONS
   submitButton: {
     backgroundColor: COLORS.primary,
-    padding: 16,
+    paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 28,
+    shadowColor: "#0F2B24",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
   submitText: {
     color: COLORS.white,
     fontSize: 15,
     fontWeight: "700",
+    letterSpacing: 0.5,
+  },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 22,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#E8E2D3",
+  },
+  dividerText: {
+    color: COLORS.muted,
+    fontSize: 10.5,
+    fontWeight: "700",
+    letterSpacing: 1.5,
+    marginHorizontal: 12,
   },
   switchButton: {
     alignItems: "center",
-    marginTop: 20,
+    marginTop: 16,
+    paddingVertical: 4,
   },
   switchText: {
     color: COLORS.secondary,
-    fontWeight: "600",
+    fontWeight: "700",
     fontSize: 13,
   },
+
+  // FOOTER
   footer: {
     textAlign: "center",
     color: COLORS.muted,
     fontSize: 11,
-    marginTop: 25,
+    marginTop: 26,
     letterSpacing: 2,
   },
 });
