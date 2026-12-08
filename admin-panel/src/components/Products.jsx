@@ -22,6 +22,8 @@ function Products() {
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("All");
 
   const initialForm = {
     name: "",
@@ -30,19 +32,24 @@ function Products() {
     price: "",
     dealerPrice: "",
     stock: "",
+    capacity: "",
+    height: "",
+    weight: "",
+    dimensions: "",
+    material: "",
+    warranty: "",
     image: "",
+    available: true,
   };
 
   const [form, setForm] = useState(initialForm);
 
-  // Load products
   useEffect(() => {
     let active = true;
 
     const fetchProducts = async () => {
       try {
         const snapshot = await getDocs(collection(db, "products"));
-
         if (!active) return;
 
         setProducts(
@@ -61,17 +68,14 @@ function Products() {
     };
 
     fetchProducts();
-
     return () => {
       active = false;
     };
   }, []);
 
-  // Refresh product list
   const loadProducts = async () => {
     try {
       const snapshot = await getDocs(collection(db, "products"));
-
       setProducts(
         snapshot.docs.map((item) => ({
           id: item.id,
@@ -83,15 +87,14 @@ function Products() {
     }
   };
 
-  // Handle form changes
   const handleChange = (e) => {
+    const { name, type, checked, value } = e.target;
     setForm((previous) => ({
       ...previous,
-      [e.target.name]: e.target.value,
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
-  // Upload image to Cloudinary
   const uploadImage = async (file) => {
     if (!file) return;
 
@@ -121,9 +124,7 @@ function Products() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          result.error?.message || "Image upload failed."
-        );
+        throw new Error(result.error?.message || "Image upload failed.");
       }
 
       setForm((previous) => ({
@@ -139,14 +140,12 @@ function Products() {
     }
   };
 
-  // Reset form
   const resetForm = () => {
     setForm(initialForm);
     setEditingId(null);
     setMessage("");
   };
 
-  // Add or update product
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMessage("");
@@ -183,8 +182,14 @@ function Products() {
       price,
       dealerPrice,
       stock,
+      capacity: form.capacity.trim(),
+      height: form.height.trim(),
+      weight: form.weight.trim(),
+      dimensions: form.dimensions.trim(),
+      material: form.material.trim(),
+      warranty: form.warranty.trim(),
       image: form.image,
-      available: stock > 0,
+      available: form.available !== false,
       updatedAt: serverTimestamp(),
     };
 
@@ -202,7 +207,6 @@ function Products() {
 
       setForm(initialForm);
       setEditingId(null);
-
       await loadProducts();
     } catch (error) {
       setMessage("Could not save product: " + error.message);
@@ -211,7 +215,6 @@ function Products() {
     }
   };
 
-  // Start editing a product
   const handleEdit = (product) => {
     setEditingId(product.id);
 
@@ -222,32 +225,31 @@ function Products() {
       price: String(product.price ?? ""),
       dealerPrice: String(product.dealerPrice ?? ""),
       stock: String(product.stock ?? 0),
+      capacity: product.capacity || "",
+      height: product.height || "",
+      weight: product.weight || "",
+      dimensions: product.dimensions || "",
+      material: product.material || "",
+      warranty: product.warranty || "",
       image: product.image || "",
+      available: product.available !== false,
     });
 
     setMessage("");
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Delete product
   const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this product?"
     );
-
     if (!confirmed) return;
 
     try {
       await deleteDoc(doc(db, "products", id));
-
       if (editingId === id) {
         resetForm();
       }
-
       setMessage("Product deleted successfully!");
       await loadProducts();
     } catch (error) {
@@ -255,25 +257,48 @@ function Products() {
     }
   };
 
-  // Styling only: pick the message tone (does not affect behaviour)
   const isError = /^(could not|please|image must)|failed/i.test(message);
 
+  const filteredProducts = products.filter((product) => {
+    const matchesCat =
+      categoryFilter === "All" || product.category === categoryFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      (product.name || "").toLowerCase().includes(q) ||
+      (product.category || "").toLowerCase().includes(q) ||
+      (product.description || "").toLowerCase().includes(q);
+    return matchesCat && matchesQuery;
+  });
+
   return (
-    <div className="pm">
+    <div>
       <style>{css}</style>
 
-      <header className="pm-header">
-        <div className="pm-header-inner">
-          <span className="pm-eyebrow">Catalog Studio</span>
-          <h1>Product Management</h1>
-          <p>Add, edit and manage Califnco products.</p>
+      <header className="cf-page-head">
+        <div>
+          <span className="cf-eyebrow">Catalog Studio</span>
+          <h1 className="cf-page-title">Product Management</h1>
+          <p className="cf-page-sub">
+            Add, edit, price, and control store visibility for Califnco
+            products.
+          </p>
         </div>
+
+        <button
+          type="button"
+          className="cf-btn cf-btn-secondary"
+          onClick={loadProducts}
+          disabled={loading}
+        >
+          ↻ Refresh Catalog
+        </button>
       </header>
 
       <div className="pm-layout">
         <form
           onSubmit={handleSubmit}
-          className={`pm-form ${editingId ? "is-editing" : ""}`}
+          className={`cf-card pm-form ${editingId ? "is-editing" : ""}`}
         >
           <div className="pm-form-head">
             <h2>{editingId ? "Edit Product" : "Add New Product"}</h2>
@@ -287,7 +312,7 @@ function Products() {
               name="name"
               value={form.name}
               onChange={handleChange}
-              placeholder="Enter product name"
+              placeholder="e.g. Copper RO Purifier"
               required
             />
           </div>
@@ -315,8 +340,8 @@ function Products() {
               name="description"
               value={form.description}
               onChange={handleChange}
-              placeholder="Enter product description"
-              rows={4}
+              placeholder="Key features, capacity, filtration stages..."
+              rows={3}
               required
             />
           </div>
@@ -365,6 +390,88 @@ function Products() {
             />
           </div>
 
+          <div className="pm-row">
+            <div className="pm-field">
+              <label htmlFor="capacity">Quantity / Capacity</label>
+              <input
+                id="capacity"
+                name="capacity"
+                value={form.capacity}
+                onChange={handleChange}
+                placeholder="e.g. 10 Litres / 1 Unit"
+              />
+            </div>
+
+            <div className="pm-field">
+              <label htmlFor="height">Height</label>
+              <input
+                id="height"
+                name="height"
+                value={form.height}
+                onChange={handleChange}
+                placeholder="e.g. 48 cm"
+              />
+            </div>
+          </div>
+
+          <div className="pm-row">
+            <div className="pm-field">
+              <label htmlFor="weight">Weight</label>
+              <input
+                id="weight"
+                name="weight"
+                value={form.weight}
+                onChange={handleChange}
+                placeholder="e.g. 7.5 kg"
+              />
+            </div>
+
+            <div className="pm-field">
+              <label htmlFor="dimensions">Dimensions</label>
+              <input
+                id="dimensions"
+                name="dimensions"
+                value={form.dimensions}
+                onChange={handleChange}
+                placeholder="e.g. 32 × 24 × 48 cm"
+              />
+            </div>
+          </div>
+
+          <div className="pm-row">
+            <div className="pm-field">
+              <label htmlFor="material">Material</label>
+              <input
+                id="material"
+                name="material"
+                value={form.material}
+                onChange={handleChange}
+                placeholder="e.g. Food-Grade ABS"
+              />
+            </div>
+
+            <div className="pm-field">
+              <label htmlFor="warranty">Warranty</label>
+              <input
+                id="warranty"
+                name="warranty"
+                value={form.warranty}
+                onChange={handleChange}
+                placeholder="e.g. 1 Year"
+              />
+            </div>
+          </div>
+
+          <label className="pm-check">
+            <input
+              type="checkbox"
+              name="available"
+              checked={form.available !== false}
+              onChange={handleChange}
+            />
+            <span>Visible in Store (shows Out of Stock when stock is 0)</span>
+          </label>
+
           <div className="pm-field">
             <label htmlFor="image">
               {editingId ? "Change Product Image (Optional)" : "Product Image"}
@@ -385,14 +492,15 @@ function Products() {
             <div className="pm-preview">
               <img src={form.image} alt="Product preview" />
               <span>
-                {editingId ? "Current product image" : "Product image preview"}
+                {editingId ? "Current product image" : "Uploaded preview"}
               </span>
             </div>
           )}
 
           {message && (
             <p
-              className={`pm-message ${isError ? "is-error" : "is-ok"}`}
+              className={`cf-alert ${isError ? "is-error" : "is-ok"}`}
+              style={{ marginTop: 14, marginBottom: 0 }}
               role="status"
             >
               {message}
@@ -402,13 +510,14 @@ function Products() {
           <div className="pm-actions">
             <button
               type="submit"
-              className="pm-btn pm-btn-primary"
+              className="cf-btn cf-btn-primary"
+              style={{ width: "100%" }}
               disabled={saving || uploading}
             >
               {uploading
                 ? "Uploading image..."
                 : saving
-                ? "Please wait..."
+                ? "Saving..."
                 : editingId
                 ? "Save Changes"
                 : "Add Product"}
@@ -417,7 +526,8 @@ function Products() {
             {editingId && (
               <button
                 type="button"
-                className="pm-btn pm-btn-secondary"
+                className="cf-btn cf-btn-secondary"
+                style={{ width: "100%" }}
                 onClick={resetForm}
               >
                 Cancel Edit
@@ -427,76 +537,118 @@ function Products() {
         </form>
 
         <section className="pm-list">
-          <div className="pm-list-bar">
+          <div className="cf-toolbar">
             <h2 className="pm-list-head">
-              Existing Products <span>{products.length}</span>
+              Catalog <span>{filteredProducts.length}</span>
             </h2>
+
+            <input
+              type="search"
+              className="cf-search"
+              placeholder="Search products..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+
+            <select
+              className="cf-select"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="All">All Categories</option>
+              <option value="Purifiers">Purifiers</option>
+              <option value="Dispensers">Dispensers</option>
+              <option value="Pumps">Pumps</option>
+              <option value="Filters">Filters</option>
+              <option value="Spare Parts">Spare Parts</option>
+            </select>
           </div>
 
-          <div className="pm-list-scroll">
-            {loading && products.length === 0 ? (
-              <p className="pm-empty">Loading products...</p>
-            ) : products.length === 0 ? (
-              <p className="pm-empty">No products found.</p>
-            ) : (
-              <div className="pm-grid">
-                {products.map((product) => {
-                  const inStock = Number(product.stock ?? 0) > 0;
+          {loading && products.length === 0 ? (
+            <div className="cf-empty">
+              <h3>Loading catalog...</h3>
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="cf-empty">
+              <div className="cf-empty-icon">📦</div>
+              <h3>No products found</h3>
+              <p>Try adjusting your search or add a new product.</p>
+            </div>
+          ) : (
+            <div className="pm-grid">
+              {filteredProducts.map((product) => {
+                const inStock = Number(product.stock ?? 0) > 0;
+                const isHidden = product.available === false;
 
-                  return (
-                    <article key={product.id} className="pm-card">
-                      <div className="pm-card-img">
-                        <img src={product.image} alt={product.name} />
-                        <span
-                          className={`pm-badge ${inStock ? "in" : "out"}`}
-                        >
-                          {inStock ? "Available" : "Unavailable"}
-                        </span>
-                      </div>
+                return (
+                  <article key={product.id} className="cf-card pm-card">
+                    <div className="pm-card-img">
+                      <img src={product.image} alt={product.name} />
+                      <span
+                        className={`cf-badge pm-badge ${
+                          isHidden
+                            ? "is-neutral"
+                            : inStock
+                            ? "is-delivered"
+                            : "is-cancelled"
+                        }`}
+                      >
+                        {isHidden
+                          ? "Hidden"
+                          : inStock
+                          ? "In Stock"
+                          : "Out of Stock"}
+                      </span>
+                    </div>
 
-                      <div className="pm-card-body">
-                        <p className="pm-cat">{product.category}</p>
-                        <h3>{product.name}</h3>
+                    <div className="pm-card-body">
+                      <p className="pm-cat">{product.category}</p>
+                      <h3>{product.name}</h3>
 
-                        <dl className="pm-meta">
-                          <div>
-                            <dt>Retail</dt>
-                            <dd>₹{product.price}</dd>
-                          </div>
-                          <div>
-                            <dt>Dealer</dt>
-                            <dd>₹{product.dealerPrice ?? "Not set"}</dd>
-                          </div>
-                          <div>
-                            <dt>Stock</dt>
-                            <dd>{product.stock ?? 0}</dd>
-                          </div>
-                        </dl>
-                      </div>
+                      <dl className="pm-meta">
+                        <div>
+                          <dt>Retail</dt>
+                          <dd>₹{Number(product.price || 0).toLocaleString("en-IN")}</dd>
+                        </div>
+                        <div>
+                          <dt>Dealer</dt>
+                          <dd>
+                            {product.dealerPrice != null
+                              ? `₹${Number(product.dealerPrice).toLocaleString("en-IN")}`
+                              : "Not set"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Stock</dt>
+                          <dd>{product.stock ?? 0}</dd>
+                        </div>
+                      </dl>
+                    </div>
 
-                      <div className="pm-card-actions">
-                        <button
-                          type="button"
-                          className="pm-btn pm-btn-edit"
-                          onClick={() => handleEdit(product)}
-                        >
-                          Edit Product
-                        </button>
+                    <div className="pm-card-actions">
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-secondary"
+                        style={{ width: "100%" }}
+                        onClick={() => handleEdit(product)}
+                      >
+                        Edit Product
+                      </button>
 
-                        <button
-                          type="button"
-                          className="pm-btn pm-btn-delete"
-                          onClick={() => handleDelete(product.id)}
-                        >
-                          Delete Product
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-danger-outline"
+                        style={{ width: "100%" }}
+                        onClick={() => handleDelete(product.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
     </div>
@@ -504,413 +656,201 @@ function Products() {
 }
 
 const css = `
-.pm {
-  --green-900: #173F35;
-  --green-800: #1F4E42;
-  --green-600: #3E6B53;
-  --green-soft: #E6EFEA;
-  --red-600: #A33D35;
-  --red-soft: #F9E7E5;
-  --ink: #21312A;
-  --muted: #65766E;
-  --line: #DFE6E0;
-  --line-strong: #C9D4CB;
-  --surface: #FFFFFF;
-  --surface-tint: #F9FBF9;
-  --canvas: #F3F1EA;
-  --shadow-sm: 0 1px 2px rgba(23, 63, 53, 0.05), 0 4px 12px rgba(23, 63, 53, 0.03);
-  --shadow-md: 0 8px 24px rgba(23, 63, 53, 0.08), 0 2px 6px rgba(23, 63, 53, 0.04);
-  min-height: 100vh;
-  padding: 36px clamp(16px, 4vw, 48px) 72px;
-  background:
-    radial-gradient(circle at top right, rgba(71, 116, 91, 0.07), transparent 42%),
-    var(--canvas);
-  color: var(--ink);
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-  box-sizing: border-box;
-}
-.pm *, .pm *::before, .pm *::after { box-sizing: border-box; }
-
-.pm-header {
-  max-width: 1400px;
-  margin: 0 auto 30px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.pm-eyebrow {
-  display: inline-block;
-  margin-bottom: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--green-600);
-}
-.pm-header h1 {
-  margin: 0 0 6px;
-  font-size: clamp(26px, 3.4vw, 35px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  color: var(--green-900);
-}
-.pm-header p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-}
-
 .pm-layout {
-  max-width: 1400px;
-  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(320px, 410px) 1fr;
-  gap: 30px;
+  grid-template-columns: minmax(310px, 390px) 1fr;
+  gap: 24px;
   align-items: start;
 }
 
-/* Form */
 .pm-form {
   position: sticky;
-  top: 24px;
-  max-height: calc(100vh - 48px);
+  top: 76px;
+  max-height: calc(100vh - 96px);
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 24px;
-  box-shadow: var(--shadow-sm);
-  transition: border-color .2s ease, box-shadow .2s ease;
 }
-.pm-form::-webkit-scrollbar {
-  width: 6px;
-}
-.pm-form::-webkit-scrollbar-track {
-  background: transparent;
-  margin-block: 10px;
-}
-.pm-form::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-  border-radius: 999px;
-}
-.pm-form::-webkit-scrollbar-thumb:hover {
-  background: var(--green-600);
-}
+
 .pm-form.is-editing {
-  border-color: var(--green-600);
-  box-shadow: 0 0 0 1px rgba(62, 107, 83, 0.25), var(--shadow-md);
+  border-color: var(--cf-sage);
+  box-shadow: 0 0 0 2px rgba(71, 116, 91, 0.16), var(--cf-shadow-md);
 }
+
 .pm-form-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cf-line);
 }
 .pm-form-head h2 {
-  margin: 0;
   font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--green-900);
+  font-weight: 800;
 }
 .pm-chip {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.03em;
   text-transform: uppercase;
-  padding: 4px 10px;
+  letter-spacing: 0.05em;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: var(--green-soft);
-  color: var(--green-900);
+  background: var(--cf-sage-soft);
+  color: var(--cf-forest);
 }
 
 .pm-field {
-  margin-top: 16px;
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
-  min-width: 0;
 }
 .pm-field label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cf-ink);
+  margin-bottom: 5px;
 }
 .pm-field input,
 .pm-field select,
 .pm-field textarea {
   width: 100%;
   padding: 10px 12px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink);
-  background: var(--surface-tint);
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+  font-size: 13.5px;
+  color: var(--cf-ink);
+  background: var(--cf-surface-alt);
+  border: 1px solid var(--cf-line-strong);
+  border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 .pm-field textarea {
   resize: vertical;
-  min-height: 96px;
-}
-.pm-field input::placeholder,
-.pm-field textarea::placeholder {
-  color: #96A49C;
-}
-.pm-field input:hover:not(:focus),
-.pm-field select:hover:not(:focus),
-.pm-field textarea:hover:not(:focus) {
-  border-color: #B4C3B7;
 }
 .pm-field input:focus,
 .pm-field select:focus,
 .pm-field textarea:focus {
   outline: none;
-  background: var(--surface);
-  border-color: var(--green-600);
-  box-shadow: 0 0 0 3px rgba(62, 107, 83, 0.16);
+  background: #ffffff;
+  border-color: var(--cf-sage);
+  box-shadow: 0 0 0 3px rgba(71, 116, 91, 0.16);
 }
-.pm-file {
-  padding: 7px 8px !important;
-  cursor: pointer;
-  background: var(--surface) !important;
-}
-.pm-file::file-selector-button {
-  margin-right: 12px;
-  padding: 6px 12px;
-  border: 1px solid #C6D5CA;
-  border-radius: 7px;
-  background: var(--green-soft);
-  color: var(--green-900);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease;
-}
-.pm-file::file-selector-button:hover {
-  background: #D6E6DD;
-  border-color: var(--green-600);
-}
-.pm-hint {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
+
 .pm-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: 12px;
 }
 
-.pm-note {
-  margin: 12px 0 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-}
-.pm-preview {
+.pm-check {
   margin-top: 14px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
-  border: 1px dashed var(--line-strong);
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cf-ink);
+  cursor: pointer;
+}
+.pm-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cf-forest);
+}
+
+.pm-file {
+  padding: 7px 8px !important;
+  background: #ffffff !important;
+  cursor: pointer;
+}
+.pm-file::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 11px;
+  border: 1px solid #c6d5ca;
+  border-radius: 7px;
+  background: var(--cf-sage-soft);
+  color: var(--cf-forest);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pm-hint {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--cf-muted);
+}
+.pm-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cf-sage);
+}
+.pm-preview {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px dashed var(--cf-line-strong);
   border-radius: 10px;
-  background: var(--surface-tint);
+  background: var(--cf-surface-alt);
 }
 .pm-preview img {
-  width: 76px;
-  height: 76px;
-  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
   object-fit: contain;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: #ffffff;
+  border: 1px solid var(--cf-line);
   border-radius: 8px;
+  padding: 4px;
 }
 .pm-preview span {
   font-size: 12.5px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.pm-message {
-  margin: 16px 0 0;
-  padding: 10px 13px;
-  border-radius: 9px;
-  font-size: 13px;
   font-weight: 600;
-  border: 1px solid transparent;
-}
-.pm-message.is-ok {
-  background: var(--green-soft);
-  border-color: #C7DBD0;
-  color: var(--green-900);
-}
-.pm-message.is-error {
-  background: var(--red-soft);
-  border-color: #EBC5C1;
-  color: var(--red-600);
+  color: var(--cf-muted);
 }
 
 .pm-actions {
-  margin-top: 22px;
+  margin-top: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-/* Buttons */
-.pm-btn {
-  width: 100%;
-  padding: 10.5px 14px;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .12s ease, box-shadow .15s ease;
-}
-.pm-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.pm-btn:focus-visible {
-  outline: 3px solid rgba(62, 107, 83, 0.35);
-  outline-offset: 2px;
-}
-.pm-btn:disabled {
-  opacity: .58;
-  cursor: not-allowed;
-}
-.pm-btn-primary {
-  background: var(--green-900);
-  color: #FFFFFF;
-  box-shadow: 0 1px 2px rgba(23, 63, 53, 0.2);
-}
-.pm-btn-primary:hover:not(:disabled) {
-  background: var(--green-800);
-}
-.pm-btn-secondary {
-  background: var(--surface);
-  color: var(--green-900);
-  border-color: var(--line-strong);
-}
-.pm-btn-secondary:hover {
-  background: var(--surface-tint);
-  border-color: var(--green-600);
-}
-.pm-btn-edit {
-  background: var(--surface);
-  color: var(--green-900);
-  border-color: var(--line-strong);
-}
-.pm-btn-edit:hover {
-  background: var(--green-soft);
-  border-color: var(--green-600);
-}
-.pm-btn-delete {
-  background: var(--surface);
-  color: var(--red-600);
-  border-color: #E7C4C0;
-}
-.pm-btn-delete:hover {
-  background: var(--red-soft);
-  border-color: var(--red-600);
-}
-
-/* List */
 .pm-list {
   min-width: 0;
-}
-.pm-list-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 18px;
 }
 .pm-list-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--green-900);
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: auto;
 }
 .pm-list-head span {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 2px 10px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: var(--green-soft);
-  color: var(--green-900);
+  background: var(--cf-sage-soft);
+  color: var(--cf-forest);
 }
-.pm-list-scroll {
-  max-height: calc(100vh - 110px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding: 2px 6px 8px 2px;
-}
-.pm-list-scroll::-webkit-scrollbar {
-  width: 6px;
-}
-.pm-list-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.pm-list-scroll::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-  border-radius: 999px;
-}
-.pm-list-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--green-600);
-}
-.pm-empty {
-  padding: 48px 24px;
-  text-align: center;
-  font-size: 14px;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px dashed var(--line-strong);
-  border-radius: 14px;
-}
+
 .pm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 18px;
 }
+
 .pm-card {
+  padding: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-}
-.pm-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-md);
 }
 .pm-card-img {
   position: relative;
-  height: 176px;
+  height: 170px;
   padding: 16px;
-  background: linear-gradient(180deg, #FCFDFC 0%, #F3F6F4 100%);
-  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #fcfdfc 0%, #f1f5f2 100%);
+  border-bottom: 1px solid var(--cf-line);
 }
 .pm-card-img img {
   width: 100%;
@@ -920,102 +860,65 @@ const css = `
 }
 .pm-badge {
   position: absolute;
-  top: 11px;
-  left: 11px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  padding: 3px 10px;
-  border-radius: 999px;
-  backdrop-filter: blur(4px);
+  top: 10px;
+  left: 10px;
 }
-.pm-badge.in {
-  background: rgba(230, 239, 234, 0.94);
-  color: var(--green-900);
-}
-.pm-badge.out {
-  background: rgba(249, 231, 229, 0.94);
-  color: var(--red-600);
-}
-
 .pm-card-body {
-  padding: 15px 17px 6px;
+  padding: 15px 17px 8px;
   flex: 1;
 }
 .pm-cat {
-  margin: 0 0 4px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--green-600);
+  color: var(--cf-sage);
+  margin-bottom: 4px;
 }
 .pm-card-body h3 {
-  margin: 0 0 14px;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.32;
-  color: var(--green-900);
-  overflow-wrap: anywhere;
+  line-height: 1.3;
+  margin-bottom: 12px;
 }
 .pm-meta {
   margin: 0;
   display: grid;
-  gap: 7px;
+  gap: 6px;
 }
 .pm-meta div {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13.5px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid #EEF2EF;
+  font-size: 13px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #eef2ee;
 }
 .pm-meta div:last-child {
   border-bottom: 0;
-  padding-bottom: 2px;
+  padding-bottom: 0;
 }
 .pm-meta dt {
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--cf-muted);
 }
 .pm-meta dd {
   margin: 0;
-  font-weight: 600;
-  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-
 .pm-card-actions {
   padding: 12px 17px 17px;
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1024px) {
   .pm-layout {
     grid-template-columns: 1fr;
   }
   .pm-form {
     position: static;
     max-height: none;
-    overflow-y: visible;
-  }
-  .pm-list-scroll {
-    max-height: none;
-    overflow-y: visible;
-    padding: 0;
-  }
-}
-@media (max-width: 480px) {
-  .pm-row {
-    grid-template-columns: 1fr;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pm * {
-    transition: none !important;
   }
 }
 `;

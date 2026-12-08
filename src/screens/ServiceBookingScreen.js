@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -15,23 +15,37 @@ import {
 
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase/firebaseConfig";
+import { FadeInView, ScalePressable } from "../components/AnimatedViews";
+import { COLORS, HEADER_TOP, RADIUS, SHADOW } from "../theme/theme";
 
-const COLORS = {
-  primary: "#173F35",
-  secondary: "#47745B",
-  cream: "#F5F0E5",
-  white: "#FFFFFF",
-  text: "#24352D",
-  muted: "#849187",
-  border: "#E4E0D3",
-  selectedBg: "#E6EFE4",
-  subtle: "#D9E5D9",
+const formatDMY = (d) => {
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
+const parseDMY = (str) => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str.trim());
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const dt = new Date(year, month - 1, day);
+  if (
+    dt.getFullYear() !== year ||
+    dt.getMonth() !== month - 1 ||
+    dt.getDate() !== day
+  ) {
+    return null;
+  }
+  return dt;
 };
 
 export default function ServiceBookingScreen({ user, onBack }) {
   const [name, setName] = useState(user?.name || "");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [address, setAddress] = useState(user?.address || "");
   const [serviceType, setServiceType] = useState("Maintenance");
   const [date, setDate] = useState("");
   const [description, setDescription] = useState("");
@@ -45,6 +59,26 @@ export default function ServiceBookingScreen({ user, onBack }) {
     "Filter Replacement",
   ];
 
+  const quickDates = useMemo(() => {
+    const today = new Date();
+    return [
+      { label: "Today", offset: 0 },
+      { label: "Tomorrow", offset: 1 },
+      { label: "+2 Days", offset: 2 },
+      { label: "+3 Days", offset: 3 },
+    ].map((item) => {
+      const target = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() + item.offset
+      );
+      return {
+        label: item.label,
+        value: formatDMY(target),
+      };
+    });
+  }, []);
+
   const submitBooking = async () => {
     if (!name.trim() || !phone.trim() || !address.trim() || !date.trim()) {
       Alert.alert("Missing details", "Please fill in all required fields.");
@@ -53,6 +87,29 @@ export default function ServiceBookingScreen({ user, onBack }) {
 
     if (!/^[0-9]{10}$/.test(phone.trim())) {
       Alert.alert("Invalid phone", "Enter a valid 10-digit phone number.");
+      return;
+    }
+
+    const parsedDate = parseDMY(date);
+    if (!parsedDate) {
+      Alert.alert(
+        "Invalid Date",
+        "Please enter a valid date in DD/MM/YYYY format or tap a quick date option."
+      );
+      return;
+    }
+
+    const now = new Date();
+    const todayStart = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    );
+    if (parsedDate < todayStart) {
+      Alert.alert(
+        "Past Date",
+        "Please select today or a future date for your service booking."
+      );
       return;
     }
 
@@ -100,7 +157,7 @@ export default function ServiceBookingScreen({ user, onBack }) {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar backgroundColor={COLORS.forestDeep} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -112,9 +169,10 @@ export default function ServiceBookingScreen({ user, onBack }) {
         >
           <Text style={styles.backText}>‹ Back</Text>
         </TouchableOpacity>
+        <Text style={styles.eyebrow}>FIELD SUPPORT</Text>
         <Text style={styles.headerTitle}>Book a Service</Text>
         <Text style={styles.headerSubtitle}>
-          We're here to keep your water pure.
+          Certified maintenance, repair &amp; filter replacement.
         </Text>
       </View>
 
@@ -124,7 +182,7 @@ export default function ServiceBookingScreen({ user, onBack }) {
         keyboardShouldPersistTaps="handled"
       >
         {/* Customer details */}
-        <View style={styles.card}>
+        <FadeInView delay={40} offsetY={12} style={styles.card}>
           <Text style={styles.sectionTitle}>Customer Details</Text>
 
           <Text style={styles.label}>Full Name *</Text>
@@ -159,10 +217,10 @@ export default function ServiceBookingScreen({ user, onBack }) {
             multiline
             {...focusProps("address")}
           />
-        </View>
+        </FadeInView>
 
         {/* Service information */}
-        <View style={styles.card}>
+        <FadeInView delay={95} offsetY={12} style={styles.card}>
           <Text style={styles.sectionTitle}>Service Information</Text>
 
           <Text style={styles.label}>Service Type *</Text>
@@ -194,12 +252,39 @@ export default function ServiceBookingScreen({ user, onBack }) {
           })}
 
           <Text style={styles.label}>Preferred Date *</Text>
+          <View style={styles.quickDateRow}>
+            {quickDates.map((item) => {
+              const active = date === item.value;
+              return (
+                <TouchableOpacity
+                  key={item.label}
+                  style={[
+                    styles.quickDateChip,
+                    active && styles.quickDateChipActive,
+                  ]}
+                  onPress={() => setDate(item.value)}
+                >
+                  <Text
+                    style={[
+                      styles.quickDateText,
+                      active && styles.quickDateTextActive,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <TextInput
             style={inputStyle("date")}
             value={date}
             onChangeText={setDate}
             placeholder="DD/MM/YYYY"
             placeholderTextColor={COLORS.muted}
+            keyboardType="numbers-and-punctuation"
+            maxLength={10}
             {...focusProps("date")}
           />
 
@@ -213,22 +298,21 @@ export default function ServiceBookingScreen({ user, onBack }) {
             multiline
             {...focusProps("description")}
           />
-        </View>
+        </FadeInView>
 
-        <TouchableOpacity
+        <ScalePressable
           style={[styles.submitButton, saving && styles.submitButtonDisabled]}
           onPress={submitBooking}
           disabled={saving}
-          activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Submit booking"
         >
           {saving ? (
-            <ActivityIndicator color={COLORS.white} />
+            <ActivityIndicator color={COLORS.surface} />
           ) : (
             <Text style={styles.submitText}>Submit Booking →</Text>
           )}
-        </TouchableOpacity>
+        </ScalePressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -242,81 +326,111 @@ const styles = StyleSheet.create({
 
   /* Header */
   header: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forestDeep,
     paddingHorizontal: 22,
-    paddingTop: 50,
-    paddingBottom: 26,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingTop: HEADER_TOP,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
   backText: {
-    color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 18,
+    color: COLORS.headerMuted,
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 14,
+  },
+  eyebrow: {
+    color: COLORS.mint,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.4,
+    marginBottom: 4,
   },
   headerTitle: {
-    color: COLORS.white,
+    color: COLORS.surface,
     fontSize: 26,
     fontWeight: "800",
-    letterSpacing: 0.3,
+    letterSpacing: -0.2,
   },
   headerSubtitle: {
-    color: COLORS.subtle,
-    fontSize: 14,
-    marginTop: 6,
+    color: COLORS.headerMuted,
+    fontSize: 13,
+    marginTop: 5,
   },
 
   /* Content */
   content: {
-    padding: 20,
+    padding: 18,
     paddingBottom: 40,
   },
   card: {
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 20,
+    borderColor: COLORS.line,
+    padding: 18,
     marginBottom: 16,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    ...SHADOW,
   },
   sectionTitle: {
-    color: COLORS.primary,
-    fontSize: 18,
+    color: COLORS.forest,
+    fontSize: 17.5,
     fontWeight: "800",
     marginBottom: 4,
   },
   label: {
-    color: COLORS.text,
+    color: COLORS.ink,
     fontWeight: "700",
+    fontSize: 12.5,
+    marginBottom: 7,
+    marginTop: 14,
+  },
+
+  /* Quick Date Chips */
+  quickDateRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  quickDateChip: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    paddingVertical: 7,
+    paddingHorizontal: 13,
+    borderRadius: RADIUS.pill,
+  },
+  quickDateChipActive: {
+    backgroundColor: COLORS.forest,
+    borderColor: COLORS.forest,
+  },
+  quickDateText: {
+    color: COLORS.ink,
     fontSize: 12,
-    letterSpacing: 0.4,
-    marginBottom: 8,
-    marginTop: 16,
+    fontWeight: "700",
+  },
+  quickDateTextActive: {
+    color: COLORS.surface,
   },
 
   /* Inputs */
   input: {
-    backgroundColor: "#F8F5EC",
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    color: COLORS.text,
+    color: COLORS.ink,
     fontSize: 14,
   },
   inputFocused: {
-    borderColor: COLORS.secondary,
-    backgroundColor: COLORS.white,
+    borderColor: COLORS.sage,
+    backgroundColor: COLORS.surface,
   },
   multiline: {
-    minHeight: 92,
+    minHeight: 88,
     textAlignVertical: "top",
   },
 
@@ -324,67 +438,64 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F8F5EC",
-    paddingVertical: 14,
+    backgroundColor: COLORS.surfaceAlt,
+    paddingVertical: 13,
     paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
     marginBottom: 9,
   },
   selectedOption: {
-    backgroundColor: COLORS.selectedBg,
-    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.sageSoft,
+    borderColor: COLORS.forest,
+    borderWidth: 1.5,
   },
   radio: {
     width: 20,
     height: 20,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: COLORS.muted,
+    borderColor: COLORS.sage,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
   radioSelected: {
-    borderColor: COLORS.primary,
+    borderColor: COLORS.forest,
   },
   radioDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forest,
   },
   optionText: {
-    color: COLORS.text,
+    color: COLORS.ink,
     fontWeight: "600",
     fontSize: 14,
   },
   selectedOptionText: {
-    color: COLORS.primary,
+    color: COLORS.forest,
     fontWeight: "800",
   },
 
   /* Submit */
   submitButton: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forest,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     alignItems: "center",
-    marginTop: 8,
-    elevation: 2,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
+    marginTop: 6,
+    ...SHADOW,
   },
   submitButtonDisabled: {
     opacity: 0.7,
   },
   submitText: {
-    color: COLORS.white,
+    color: COLORS.surface,
     fontWeight: "800",
     fontSize: 15,
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
 });

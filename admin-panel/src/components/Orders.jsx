@@ -1,10 +1,10 @@
-
 import { useEffect, useState } from "react";
 import {
   collection,
   getDocs,
   doc,
   getDoc,
+  runTransaction,
   updateDoc,
   serverTimestamp,
 } from "firebase/firestore";
@@ -16,25 +16,16 @@ const EMAILJS_SERVICE_ID = "service_6ci2loi";
 const EMAILJS_TEMPLATE_ID = "template_rwctzus";
 const EMAILJS_PUBLIC_KEY = "E3i5vbN2MUvY8nF8V";
 
-// --------------------------------------
-// SEND STATUS UPDATE EMAIL
-// --------------------------------------
 const sendStatusEmail = async (order, newStatus) => {
   try {
     const email = order.customerEmail || order.email;
-
-    if (!email) {
-      console.log("Customer email not found.");
-      return false;
-    }
+    if (!email) return false;
 
     const response = await fetch(
       "https://api.emailjs.com/api/v1.0/email/send",
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           service_id: EMAILJS_SERVICE_ID,
           template_id: EMAILJS_TEMPLATE_ID,
@@ -45,56 +36,29 @@ const sendStatusEmail = async (order, newStatus) => {
               order.customerName || order.name || "Customer",
             order_id: order.id,
             order_status: newStatus.toUpperCase(),
-            total_amount: Number(order.total || 0).toLocaleString(
-              "en-IN"
-            ),
+            total_amount: Number(order.total || 0).toLocaleString("en-IN"),
           },
         }),
       }
     );
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.log("Status email error:", errorText);
-      return false;
-    }
-
-    console.log("Order status email sent!");
-    return true;
+    return response.ok;
   } catch (error) {
     console.log("Email sending error:", error);
     return false;
   }
 };
 
-// --------------------------------------
-// SEND STATUS UPDATE PUSH NOTIFICATION
-// --------------------------------------
 const sendStatusPushNotification = async (order, newStatus) => {
   try {
-    if (!order.userId) {
-      console.log("Customer user ID not found.");
-      return false;
-    }
+    if (!order.userId) return false;
 
-    // STEP 1: GET CUSTOMER PUSH TOKEN
-    const userRef = doc(db, "users", order.userId);
-    const userSnapshot = await getDoc(userRef);
+    const userSnapshot = await getDoc(doc(db, "users", order.userId));
+    if (!userSnapshot.exists()) return false;
 
-    if (!userSnapshot.exists()) {
-      console.log("Customer account not found.");
-      return false;
-    }
+    const expoPushToken = userSnapshot.data().expoPushToken;
+    if (!expoPushToken) return false;
 
-    const userData = userSnapshot.data();
-    const expoPushToken = userData.expoPushToken;
-
-    if (!expoPushToken) {
-      console.log("Customer push token not found.");
-      return false;
-    }
-
-    // STEP 2: SEND THROUGH RENDER SERVER
     const response = await fetch(
       "https://califncowaterapp-2.onrender.com/send-notification",
       {
@@ -120,90 +84,58 @@ const sendStatusPushNotification = async (order, newStatus) => {
     );
 
     const result = await response.json();
-
-    console.log("Render notification response:", result);
-
-    if (!response.ok || !result.success) {
-      console.log("Push notification failed:", result);
-      return false;
-    }
-
-    console.log(
-      "Order status push notification accepted by Render!"
-    );
-
-    return true;
+    return Boolean(response.ok && result.success);
   } catch (error) {
     console.log("Push notification error:", error);
     return false;
   }
 };
 
-// --------------------------------------
-// GET DEALER DELIVERY LOCATION
-// --------------------------------------
 const getDeliveryLocation = (order) => {
   const location = order.deliveryLocation;
-
   if (!location) return null;
 
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
 
-  if (
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude)
-  ) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
     return null;
   }
 
   return {
-    address:
-      location.address ||
-      order.address ||
-      "Address not available",
+    address: location.address || order.address || "Address not available",
     latitude,
     longitude,
     mapUrl: `https://www.google.com/maps?q=${latitude},${longitude}`,
   };
 };
 
-// --------------------------------------
-// ORDERS COMPONENT
-// --------------------------------------
 function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [updatingId, setUpdatingId] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
 
-  // --------------------------------------
-  // SORT ORDERS
-  // --------------------------------------
-  const sortOrders = (data) => {
-    return data.sort((a, b) => {
+  const sortOrders = (data) =>
+    data.sort((a, b) => {
       const dateA = a.createdAt?.toMillis?.() || 0;
       const dateB = b.createdAt?.toMillis?.() || 0;
-
       return dateB - dateA;
     });
-  };
 
-  // --------------------------------------
-  // LOAD ORDERS
-  // --------------------------------------
   const loadOrders = async () => {
     setLoading(true);
     setMessage("");
 
     try {
       const snapshot = await getDocs(collection(db, "orders"));
-
       const data = snapshot.docs.map((item) => ({
         id: item.id,
         ...item.data(),
       }));
-
       setOrders(sortOrders(data));
     } catch (error) {
       console.log("Orders loading error:", error);
@@ -213,71 +145,55 @@ function Orders() {
     }
   };
 
-  // --------------------------------------
-  // INITIAL LOAD
-  // --------------------------------------
   useEffect(() => {
     let active = true;
 
     const fetchOrders = async () => {
       try {
         const snapshot = await getDocs(collection(db, "orders"));
-
         if (!active) return;
 
         const data = snapshot.docs.map((item) => ({
           id: item.id,
           ...item.data(),
         }));
-
         setOrders(sortOrders(data));
       } catch (error) {
-        console.log("Orders loading error:", error);
-
         if (active) {
           setMessage("Could not load orders: " + error.message);
         }
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     };
 
     fetchOrders();
-
     return () => {
       active = false;
     };
   }, []);
 
-  // --------------------------------------
-  // ORDER TYPE
-  // --------------------------------------
   const isDealerOrder = (order) =>
     order.role === "dealer" || order.orderType === "bulk";
 
-  // --------------------------------------
-  // UPDATE ORDER STATUS + NOTIFICATIONS
-  // --------------------------------------
   const updateStatus = async (id, newStatus) => {
     const currentOrder = orders.find((order) => order.id === id);
-
     if (!currentOrder) return;
 
-    const oldStatus = (
-      currentOrder.status || "pending"
-    ).toLowerCase();
-
+    const oldStatus = (currentOrder.status || "pending").toLowerCase();
     if (oldStatus === newStatus.toLowerCase()) return;
+
+    if (newStatus.toLowerCase() === "cancelled") {
+      const confirmed = window.confirm(
+        `Cancel Order #${id.slice(0, 8)}? This will notify the customer.`
+      );
+      if (!confirmed) return;
+    }
 
     setUpdatingId(id);
     setMessage("");
 
     try {
-      // STEP 1: UPDATE FIRESTORE
-      const orderRef = doc(db, "orders", id);
-
       const updateData = {
         status: newStatus,
         statusUpdatedAt: serverTimestamp(),
@@ -288,39 +204,48 @@ function Orders() {
         updateData.cancelledAt = serverTimestamp();
       }
 
-      await updateDoc(orderRef, updateData);
+      await updateDoc(doc(db, "orders", id), updateData);
 
-      // STEP 2: UPDATE LOCAL UI
+      // Restore product stock when admin cancels an order
+      if (newStatus.toLowerCase() === "cancelled" && oldStatus !== "cancelled") {
+        for (const item of currentOrder.items || []) {
+          const productId = item.productId || item.id;
+          const qty = Math.max(0, Number(item.quantity || 0));
+          if (!productId || qty <= 0) continue;
+          try {
+            const productRef = doc(db, "products", String(productId));
+            await runTransaction(db, async (tx) => {
+              const snap = await tx.get(productRef);
+              if (!snap.exists()) return;
+              const currentStock = Math.max(0, Number(snap.data().stock ?? 0));
+              tx.update(productRef, {
+                stock: currentStock + qty,
+                updatedAt: serverTimestamp(),
+              });
+            });
+          } catch (stockErr) {
+            console.log("Admin stock restore skipped:", stockErr);
+          }
+        }
+      }
+
       setOrders((previous) =>
         previous.map((order) =>
           order.id === id
             ? {
                 ...order,
                 status: newStatus,
-                ...(newStatus === "cancelled"
-                  ? {
-                      cancelledBy: "admin",
-                    }
-                  : {}),
+                ...(newStatus === "cancelled" ? { cancelledBy: "admin" } : {}),
               }
             : order
         )
       );
 
-      // STEP 3: SEND EMAIL
-      const emailSent = await sendStatusEmail(
-        currentOrder,
-        newStatus
-      );
+      const [emailSent, notificationSent] = await Promise.all([
+        sendStatusEmail(currentOrder, newStatus),
+        sendStatusPushNotification(currentOrder, newStatus),
+      ]);
 
-      // STEP 4: SEND PUSH NOTIFICATION
-      const notificationSent =
-        await sendStatusPushNotification(
-          currentOrder,
-          newStatus
-        );
-
-      // STEP 5: SHOW RESULT
       if (emailSent && notificationSent) {
         setMessage(
           "Order updated! Email and push notification sent successfully."
@@ -339,49 +264,59 @@ function Orders() {
         );
       }
     } catch (error) {
-      console.log("Status update error:", error);
       setMessage("Could not update status: " + error.message);
     } finally {
       setUpdatingId("");
     }
   };
 
-  // --------------------------------------
-  // FORMAT DATE
-  // --------------------------------------
-  const formatDate = (timestamp) => {
-    if (!timestamp?.toDate) return "Date unavailable";
+  const updatePaymentStatus = async (orderId, nextPaymentStatus) => {
+    setUpdatingId(orderId);
+    setMessage("");
 
-    return timestamp.toDate().toLocaleString("en-IN");
-  };
+    try {
+      await updateDoc(doc(db, "orders", orderId), {
+        paymentStatus: nextPaymentStatus,
+        paymentUpdatedAt: serverTimestamp(),
+      });
 
-  // --------------------------------------
-  // ORDER STATUS STYLE
-  // --------------------------------------
-  const getStatusStyle = (status) => {
-    switch ((status || "pending").toLowerCase()) {
-      case "delivered":
-      case "completed":
-        return styles.delivered;
+      setOrders((previous) =>
+        previous.map((order) =>
+          order.id === orderId
+            ? { ...order, paymentStatus: nextPaymentStatus }
+            : order
+        )
+      );
 
-      case "confirmed":
-        return styles.confirmed;
-
-      case "cancelled":
-      case "rejected":
-        return styles.cancelled;
-
-      case "in progress":
-        return styles.inProgress;
-
-      default:
-        return styles.pending;
+      setMessage(`Payment marked as ${nextPaymentStatus.toUpperCase()}.`);
+    } catch (error) {
+      setMessage("Could not update payment status: " + error.message);
+    } finally {
+      setUpdatingId("");
     }
   };
 
-  // --------------------------------------
-  // PAYMENT METHOD
-  // --------------------------------------
+  const formatDate = (timestamp) => {
+    if (!timestamp?.toDate) return "Date unavailable";
+    return timestamp.toDate().toLocaleString("en-IN");
+  };
+
+  const getBadgeClass = (status) => {
+    switch ((status || "pending").toLowerCase()) {
+      case "delivered":
+      case "completed":
+        return "is-delivered";
+      case "confirmed":
+      case "in progress":
+        return "is-confirmed";
+      case "cancelled":
+      case "rejected":
+        return "is-cancelled";
+      default:
+        return "is-pending";
+    }
+  };
+
   const getPaymentMethod = (order) => {
     const method = (
       order.paymentMethod ||
@@ -389,446 +324,462 @@ function Orders() {
       ""
     ).toLowerCase();
 
+    if (method === "online_razorpay" || method === "online") {
+      return "Online Payment (Razorpay)";
+    }
     if (method === "cash_on_delivery" || method === "cod") {
       return "Cash on Delivery";
     }
-
     if (method === "online_demo" || method === "demo") {
       return "Online Payment (Demo)";
     }
-
-    if (method) {
-      return method.replace(/_/g, " ");
-    }
-
-    return "Not available";
+    return method ? method.replace(/_/g, " ") : "Not available";
   };
 
-  // --------------------------------------
-  // PAYMENT STATUS
-  // --------------------------------------
   const getPaymentStatus = (order) => {
     const status = (order.paymentStatus || "").toLowerCase();
 
     if (status === "paid" || status === "success") {
-      return {
-        label: "PAID",
-        style: styles.paymentPaid,
-      };
+      return { label: "PAID", cls: "is-paid" };
     }
-
     if (status === "pending" || status === "unpaid") {
-      return {
-        label: "PENDING",
-        style: styles.paymentPending,
-      };
+      return { label: "PENDING", cls: "is-pending" };
     }
-
     if (status === "failed") {
-      return {
-        label: "FAILED",
-        style: styles.paymentFailed,
-      };
+      return { label: "FAILED", cls: "is-failed" };
     }
-
-    return {
-      label: "NOT AVAILABLE",
-      style: styles.paymentUnknown,
-    };
+    return { label: "N/A", cls: "is-neutral" };
   };
 
-  // --------------------------------------
-  // SUMMARY COUNTS
-  // --------------------------------------
   const pendingCount = orders.filter(
-    (order) => order.status?.toLowerCase() === "pending"
+    (order) => (order.status || "pending").toLowerCase() === "pending"
   ).length;
-
   const confirmedCount = orders.filter(
     (order) => order.status?.toLowerCase() === "confirmed"
   ).length;
-
   const deliveredCount = orders.filter(
     (order) => order.status?.toLowerCase() === "delivered"
   ).length;
-
   const cancelledCount = orders.filter(
     (order) => order.status?.toLowerCase() === "cancelled"
   ).length;
-
   const dealerCount = orders.filter(isDealerOrder).length;
   const customerCount = orders.length - dealerCount;
-
   const paidCount = orders.filter(
     (order) => getPaymentStatus(order).label === "PAID"
   ).length;
+  const activeRevenue = orders
+    .filter((order) => (order.status || "").toLowerCase() !== "cancelled")
+    .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
-  const paymentPendingCount = orders.filter(
-    (order) => getPaymentStatus(order).label === "PENDING"
-  ).length;
+  const filteredOrders = orders.filter((order) => {
+    const status = (order.status || "pending").toLowerCase();
+    const dealer = isDealerOrder(order);
 
-  // --------------------------------------
-  // UI
-  // --------------------------------------
+    if (statusFilter !== "all" && status !== statusFilter) return false;
+    if (typeFilter === "dealer" && !dealer) return false;
+    if (typeFilter === "customer" && dealer) return false;
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+
+    const hay = [
+      order.id,
+      order.customerName,
+      order.name,
+      order.dealerName,
+      order.phone,
+      order.customerEmail,
+      order.email,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    return hay.includes(q);
+  });
+
+  const isError = /^could not/i.test(message);
+
   return (
-    <div style={styles.page}>
-      {/* HEADER */}
-      <div style={styles.header}>
+    <div>
+      <style>{css}</style>
+
+      <header className="cf-page-head">
         <div>
-          <h1 style={styles.heading}>Orders Management</h1>
-          <p style={styles.subtitle}>
-            Manage customer orders, dealer orders and payments.
+          <span className="cf-eyebrow">Fulfillment &amp; Billing</span>
+          <h1 className="cf-page-title">Orders Management</h1>
+          <p className="cf-page-sub">
+            Manage retail customer orders, wholesale dealer orders, map pins,
+            and payment states.
           </p>
         </div>
 
         <button
-          style={styles.refreshButton}
+          type="button"
+          className="cf-btn cf-btn-primary"
           onClick={loadOrders}
           disabled={loading}
         >
-          {loading ? "Loading..." : "↻ Refresh Orders"}
+          {loading ? "Refreshing..." : "↻ Refresh Orders"}
         </button>
-      </div>
+      </header>
 
-      {/* SUMMARY */}
-      <div style={styles.summaryGrid}>
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{orders.length}</span>
-          <span style={styles.summaryLabel}>Total Orders</span>
+      {/* KPI Strip */}
+      <div className="cf-stats-row">
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#173F35" }}>
+          <div className="cf-stat-value">
+            ₹{activeRevenue.toLocaleString("en-IN")}
+          </div>
+          <div className="cf-stat-label">Active Volume</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{customerCount}</span>
-          <span style={styles.summaryLabel}>Customer Orders</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#173F35" }}>
+          <div className="cf-stat-value">{orders.length}</div>
+          <div className="cf-stat-label">Total Orders</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={styles.summaryNumber}>{dealerCount}</span>
-          <span style={styles.summaryLabel}>Dealer Orders</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#47745B" }}>
+          <div className="cf-stat-value">{customerCount}</div>
+          <div className="cf-stat-label">Customer Orders</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#B17A28" }}>
-            {pendingCount}
-          </span>
-          <span style={styles.summaryLabel}>Pending Orders</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#235899" }}>
+          <div className="cf-stat-value">{dealerCount}</div>
+          <div className="cf-stat-label">Dealer Orders</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#2455A4" }}>
-            {confirmedCount}
-          </span>
-          <span style={styles.summaryLabel}>Confirmed</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#A36808" }}>
+          <div className="cf-stat-value">{pendingCount}</div>
+          <div className="cf-stat-label">Pending</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#287A49" }}>
-            {deliveredCount}
-          </span>
-          <span style={styles.summaryLabel}>Delivered</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#235899" }}>
+          <div className="cf-stat-value">{confirmedCount}</div>
+          <div className="cf-stat-label">Confirmed</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#A33D35" }}>
-            {cancelledCount}
-          </span>
-          <span style={styles.summaryLabel}>Cancelled</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#226B42" }}>
+          <div className="cf-stat-value">{deliveredCount}</div>
+          <div className="cf-stat-label">Delivered</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#287A49" }}>
-            {paidCount}
-          </span>
-          <span style={styles.summaryLabel}>Payments Paid</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#A33D35" }}>
+          <div className="cf-stat-value">{cancelledCount}</div>
+          <div className="cf-stat-label">Cancelled</div>
         </div>
-
-        <div style={styles.summaryCard}>
-          <span style={{ ...styles.summaryNumber, color: "#B17A28" }}>
-            {paymentPendingCount}
-          </span>
-          <span style={styles.summaryLabel}>Payments Pending</span>
+        <div className="cf-stat-tile" style={{ "--tile-accent": "#226B42" }}>
+          <div className="cf-stat-value">{paidCount}</div>
+          <div className="cf-stat-label">Paid Orders</div>
         </div>
       </div>
 
-      {message && <p style={styles.message}>{message}</p>}
+      {message && (
+        <div
+          className={`cf-alert ${isError ? "is-error" : "is-ok"}`}
+          role="status"
+        >
+          {message}
+        </div>
+      )}
 
-      {/* ORDERS LIST */}
+      {/* Filter Toolbar */}
+      <div className="cf-toolbar">
+        <input
+          type="search"
+          className="cf-search"
+          placeholder="Search order ID, customer, shop, phone, email..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+
+        <div className="cf-pills">
+          {["all", "pending", "confirmed", "delivered", "cancelled"].map(
+            (st) => (
+              <button
+                key={st}
+                type="button"
+                className={`cf-pill ${statusFilter === st ? "is-active" : ""}`}
+                onClick={() => setStatusFilter(st)}
+              >
+                {st === "all" ? "All Statuses" : st}
+              </button>
+            )
+          )}
+        </div>
+
+        <select
+          className="cf-select"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+        >
+          <option value="all">All Order Types</option>
+          <option value="customer">Customer Orders</option>
+          <option value="dealer">Dealer Orders</option>
+        </select>
+      </div>
+
+      {/* Orders Grid */}
       {loading && orders.length === 0 ? (
-        <p style={styles.loading}>Loading orders...</p>
-      ) : orders.length === 0 ? (
-        <div style={styles.empty}>
+        <div className="cf-empty">
+          <h3>Loading orders...</h3>
+          <p>Fetching latest orders from Firestore.</p>
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        <div className="cf-empty">
+          <div className="cf-empty-icon">🛒</div>
           <h3>No orders found</h3>
-          <p>Customer and dealer orders will appear here.</p>
+          <p>
+            {orders.length === 0
+              ? "Customer and dealer orders will appear here."
+              : "No orders match your current search or filter."}
+          </p>
+          {orders.length > 0 && (
+            <button
+              type="button"
+              className="cf-btn cf-btn-secondary"
+              style={{ marginTop: 14 }}
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("all");
+                setTypeFilter("all");
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
       ) : (
-        <div style={styles.orderGrid}>
-          {orders.map((order) => {
+        <div className="cf-card-grid">
+          {filteredOrders.map((order) => {
             const dealer = isDealerOrder(order);
             const status = (order.status || "pending").toLowerCase();
+            const isClosed = ["delivered", "cancelled"].includes(status);
             const payment = getPaymentStatus(order);
-            const location = dealer
-              ? getDeliveryLocation(order)
-              : null;
+            const location = getDeliveryLocation(order);
 
             return (
-              <div key={order.id} style={styles.orderCard}>
-                {/* CARD HEADER */}
-                <div style={styles.cardHeader}>
+              <article key={order.id} className="cf-card om-card">
+                <div className="om-card-head">
                   <div>
-                    <h3 style={styles.orderHeading}>
-                      Order #{order.id.slice(0, 8)}
-                    </h3>
-
+                    <div className="om-id">Order #{order.id.slice(0, 8)}</div>
                     <span
-                      style={{
-                        ...styles.typeBadge,
-                        ...(dealer
-                          ? styles.dealerBadge
-                          : styles.customerBadge),
-                      }}
+                      className={`om-type ${
+                        dealer ? "is-dealer" : "is-customer"
+                      }`}
                     >
-                      {dealer ? "WHOLESALE / DEALER" : "CUSTOMER ORDER"}
+                      {dealer ? "Wholesale / Dealer" : "Customer Order"}
                     </span>
                   </div>
 
-                  <span
-                    style={{
-                      ...styles.status,
-                      ...getStatusStyle(status),
-                    }}
-                  >
+                  <span className={`cf-badge ${getBadgeClass(status)}`}>
                     {status}
                   </span>
                 </div>
 
-                {/* CUSTOMER / DEALER DETAILS */}
-                <h4 style={styles.sectionTitle}>
-                  {dealer ? "Dealer Information" : "Customer Information"}
-                </h4>
-
-                <div style={styles.details}>
-                  {dealer ? (
-                    <>
-                      <p>
-                        <strong>Shop Name:</strong>{" "}
-                        {order.dealerName || "Not available"}
-                      </p>
-
-                      <p>
-                        <strong>Contact Person:</strong>{" "}
-                        {order.contactPerson ||
-                          order.customerName ||
-                          order.name ||
-                          "Not available"}
-                      </p>
-                    </>
-                  ) : (
-                    <p>
-                      <strong>Customer:</strong>{" "}
-                      {order.customerName || order.name || "Not available"}
-                    </p>
-                  )}
-
-                  <p>
-                    <strong>Phone:</strong>{" "}
-                    {order.phone || "Not available"}
-                  </p>
-
-                  {(order.customerEmail || order.email) && (
-                    <p>
-                      <strong>Email:</strong>{" "}
-                      {order.customerEmail || order.email}
-                    </p>
-                  )}
-
-                  <p>
-                    <strong>Delivery Address:</strong>{" "}
-                    {order.address ||
-                      order.deliveryLocation?.address ||
-                      "Not available"}
-                  </p>
-
-                  {/* DEALER DELIVERY MAP LOCATION */}
-                  {dealer && (
-                    <div style={styles.locationBox}>
-                      <h4 style={styles.locationHeading}>
-                        📍 Dealer Delivery Location
-                      </h4>
-
-                      {location ? (
-                        <>
-                          <p style={styles.locationText}>
-                            <strong>Address:</strong>{" "}
-                            {location.address}
-                          </p>
-
-                          <p style={styles.locationText}>
-                            <strong>Latitude:</strong>{" "}
-                            {location.latitude}
-                          </p>
-
-                          <p style={styles.locationText}>
-                            <strong>Longitude:</strong>{" "}
-                            {location.longitude}
-                          </p>
-
-                          <a
-                            href={location.mapUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={styles.mapButton}
-                          >
-                            View on Google Maps ↗
-                          </a>
-                        </>
-                      ) : (
-                        <p style={styles.locationMissing}>
-                          Map location was not saved with this order.
-                          Please check the dealer order data in Firestore.
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {dealer && (
-                    <>
-                      <p>
-                        <strong>GST Number:</strong>{" "}
-                        {order.gstNumber || "Not provided"}
-                      </p>
-
-                      {order.orderNotes && (
-                        <p>
-                          <strong>Order Notes:</strong> {order.orderNotes}
-                        </p>
-                      )}
-                    </>
-                  )}
-
-                  <p>
-                    <strong>Order Date:</strong>{" "}
-                    {formatDate(order.createdAt)}
-                  </p>
-                </div>
-
-                {/* PAYMENT INFORMATION */}
-                <div style={styles.paymentBox}>
-                  <h4 style={styles.paymentHeading}>
-                    Payment Information
-                  </h4>
-
-                  <div style={styles.paymentRow}>
-                    <span>Order Type</span>
-                    <strong>{dealer ? "Dealer" : "Customer"}</strong>
+                {/* Party details */}
+                <div className="om-section">
+                  <div className="om-section-title">
+                    {dealer ? "Dealer Details" : "Customer Details"}
                   </div>
 
-                  <div style={styles.paymentRow}>
+                  <dl className="om-dl">
+                    {dealer ? (
+                      <>
+                        <div>
+                          <dt>Shop Name</dt>
+                          <dd>{order.dealerName || "Not available"}</dd>
+                        </div>
+                        <div>
+                          <dt>Contact</dt>
+                          <dd>
+                            {order.contactPerson ||
+                              order.customerName ||
+                              order.name ||
+                              "Not available"}
+                          </dd>
+                        </div>
+                      </>
+                    ) : (
+                      <div>
+                        <dt>Customer</dt>
+                        <dd>
+                          {order.customerName || order.name || "Not available"}
+                        </dd>
+                      </div>
+                    )}
+
+                    <div>
+                      <dt>Phone</dt>
+                      <dd>{order.phone || "Not available"}</dd>
+                    </div>
+
+                    {(order.customerEmail || order.email) && (
+                      <div>
+                        <dt>Email</dt>
+                        <dd>{order.customerEmail || order.email}</dd>
+                      </div>
+                    )}
+
+                    <div>
+                      <dt>Address</dt>
+                      <dd>
+                        {order.address ||
+                          order.deliveryLocation?.address ||
+                          "Not available"}
+                      </dd>
+                    </div>
+
+                    {dealer && (
+                      <div>
+                        <dt>GST</dt>
+                        <dd>{order.gstNumber || "Not provided"}</dd>
+                      </div>
+                    )}
+
+                    {(order.orderNotes || order.notes) && (
+                      <div>
+                        <dt>Notes</dt>
+                        <dd>{order.orderNotes || order.notes}</dd>
+                      </div>
+                    )}
+
+                    <div>
+                      <dt>Placed</dt>
+                      <dd>{formatDate(order.createdAt)}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* Map Pin */}
+                {location ? (
+                  <div className="om-pin-box">
+                    <div className="om-pin-head">
+                      <span>
+                        📍 {dealer ? "Dealer" : "Customer"} Map Pin
+                      </span>
+                      <a
+                        href={location.mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="om-map-link"
+                      >
+                        Open Maps ↗
+                      </a>
+                    </div>
+                    <p className="om-pin-coords">
+                      {location.latitude.toFixed(5)},{" "}
+                      {location.longitude.toFixed(5)}
+                    </p>
+                  </div>
+                ) : (
+                  dealer && (
+                    <div className="om-pin-missing">
+                      Map pin was not attached to this dealer order.
+                    </div>
+                  )
+                )}
+
+                {/* Payment */}
+                <div className="om-pay-box">
+                  <div className="om-pay-row">
                     <span>Payment Method</span>
                     <strong>{getPaymentMethod(order)}</strong>
                   </div>
-
-                  <div style={styles.paymentRow}>
+                  <div className="om-pay-row">
                     <span>Payment Status</span>
-                    <span
-                      style={{
-                        ...styles.paymentBadge,
-                        ...payment.style,
-                      }}
-                    >
+                    <span className={`cf-badge ${payment.cls}`}>
                       {payment.label}
                     </span>
                   </div>
-
                   {order.paymentReference && (
-                    <div style={styles.paymentRow}>
-                      <span>Payment Reference</span>
-                      <strong style={styles.reference}>
-                        {order.paymentReference}
-                      </strong>
+                    <div className="om-pay-row">
+                      <span>Reference</span>
+                      <code className="om-ref">{order.paymentReference}</code>
+                    </div>
+                  )}
+
+                  {(order.paymentMethod === "cash_on_delivery" ||
+                    order.paymentMode === "cash_on_delivery") &&
+                    status !== "cancelled" && (
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-secondary om-cod-btn"
+                        disabled={updatingId === order.id}
+                        onClick={() =>
+                          updatePaymentStatus(
+                            order.id,
+                            payment.label === "PAID" ? "pending" : "paid"
+                          )
+                        }
+                      >
+                        {payment.label === "PAID"
+                          ? "Mark COD as Pending"
+                          : "Mark COD as Paid"}
+                      </button>
+                    )}
+                </div>
+
+                {/* Cancellation box */}
+                {status === "cancelled" && (
+                  <div className="om-cancel-box">
+                    <strong>Cancelled</strong> by{" "}
+                    {order.cancelledBy === "dealer"
+                      ? "Dealer"
+                      : order.cancelledBy === "customer"
+                      ? "Customer"
+                      : "Admin / System"}
+                    {order.cancelledAt
+                      ? ` · ${formatDate(order.cancelledAt)}`
+                      : ""}
+                  </div>
+                )}
+
+                {/* Line items */}
+                <div className="om-section">
+                  <div className="om-section-title">
+                    Items ({(order.items || []).length})
+                  </div>
+
+                  {(order.items || []).length === 0 ? (
+                    <p className="om-empty-items">No items recorded.</p>
+                  ) : (
+                    <div className="om-items">
+                      {(order.items || []).map((item, idx) => (
+                        <div key={`${order.id}-${idx}`} className="om-item">
+                          <div>
+                            <div className="om-item-name">
+                              {item.name || "Product"}
+                            </div>
+                            <div className="om-item-meta">
+                              {item.category || "General"} · Qty{" "}
+                              {item.quantity || 1}
+                            </div>
+                          </div>
+                          <div className="om-item-price">
+                            ₹
+                            {(
+                              (Number(item.price) || 0) *
+                              (Number(item.quantity) || 1)
+                            ).toLocaleString("en-IN")}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
 
-                {/* CANCELLATION DETAILS */}
-                {status === "cancelled" && (
-                  <div style={styles.cancellationBox}>
-                    <strong>Order Cancelled</strong>
-
-                    <p>
-                      Cancelled by:{" "}
-                      {order.cancelledBy === "dealer"
-                        ? "Dealer"
-                        : order.cancelledBy === "customer"
-                        ? "Customer"
-                        : "Admin / System"}
-                    </p>
-
-                    {order.cancelledAt && (
-                      <p>
-                        Cancellation Date: {formatDate(order.cancelledAt)}
-                      </p>
-                    )}
+                {/* Total + Status Control */}
+                <div className="om-footer">
+                  <div className="om-total">
+                    <span>Order Total</span>
+                    <strong>
+                      ₹{Number(order.total || 0).toLocaleString("en-IN")}
+                    </strong>
                   </div>
-                )}
 
-                {/* PRODUCTS */}
-                <h4 style={styles.sectionTitle}>Ordered Products</h4>
-
-                {(order.items || []).length === 0 ? (
-                  <p style={styles.noItems}>
-                    No product information available.
-                  </p>
-                ) : (
-                  (order.items || []).map((item, index) => (
-                    <div
-                      key={`${order.id}-${index}`}
-                      style={styles.item}
-                    >
-                      <div style={styles.itemInfo}>
-                        <strong>{item.name || "Product"}</strong>
-
-                        <span style={styles.itemMeta}>
-                          {item.category || "General"}
-                        </span>
-
-                        <span style={styles.itemMeta}>
-                          Quantity: {item.quantity || 1}
-                        </span>
-                      </div>
-
-                      <strong style={styles.itemPrice}>
-                        ₹
-                        {(
-                          (Number(item.price) || 0) *
-                          (Number(item.quantity) || 1)
-                        ).toLocaleString("en-IN")}
-                      </strong>
-                    </div>
-                  ))
-                )}
-
-                {/* ORDER TOTAL */}
-                <div style={styles.totalBox}>
-                  <span>Order Total</span>
-
-                  <strong>
-                    ₹{Number(order.total || 0).toLocaleString("en-IN")}
-                  </strong>
-                </div>
-
-                {/* ADMIN STATUS */}
-                <div style={styles.statusSection}>
-                  <label style={styles.label}>
-                    Manage Order Status
+                  <label className="om-status-label" htmlFor={`st-${order.id}`}>
+                    Order Status
                   </label>
-
                   <select
-                    style={styles.select}
+                    id={`st-${order.id}`}
+                    className="cf-select om-status-select"
                     value={status}
-                    disabled={updatingId === order.id}
-                    onChange={(e) =>
-                      updateStatus(order.id, e.target.value)
-                    }
+                    disabled={updatingId === order.id || isClosed}
+                    onChange={(e) => updateStatus(order.id, e.target.value)}
                   >
                     <option value="pending">Pending</option>
                     <option value="confirmed">Confirmed</option>
@@ -837,12 +788,12 @@ function Orders() {
                   </select>
 
                   {updatingId === order.id && (
-                    <p style={styles.updating}>
-                      Updating status and sending notifications...
+                    <p className="om-updating">
+                      Saving status &amp; notifying customer...
                     </p>
                   )}
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -851,377 +802,240 @@ function Orders() {
   );
 }
 
-// --------------------------------------
-// STYLES
-// --------------------------------------
-const styles = {
-  page: {
-    padding: "25px 5% 45px",
-    background: "#F5F0E5",
-    minHeight: "100vh",
-    fontFamily: "Arial, sans-serif",
-    color: "#24352D",
-    boxSizing: "border-box",
-  },
+const css = `
+.om-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 15,
-    marginBottom: 25,
-  },
+.om-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cf-line);
+}
 
-  heading: {
-    color: "#173F35",
-    fontSize: "clamp(28px, 4vw, 36px)",
-    margin: "0 0 8px",
-  },
+.om-id {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--cf-forest);
+  font-variant-numeric: tabular-nums;
+}
 
-  subtitle: {
-    color: "#849187",
-    margin: 0,
-    lineHeight: 1.5,
-  },
+.om-type {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.om-type.is-customer {
+  background: var(--cf-sage-soft);
+  color: var(--cf-forest);
+}
+.om-type.is-dealer {
+  background: var(--cf-blue-bg);
+  color: var(--cf-blue);
+}
 
-  refreshButton: {
-    background: "#173F35",
-    color: "white",
-    padding: "12px 20px",
-    border: "none",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: "bold",
-  },
+.om-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--cf-sage);
+  margin-bottom: 8px;
+}
 
-  summaryGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-    gap: 14,
-    marginBottom: 25,
-  },
+.om-dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.om-dl div {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 8px;
+  font-size: 13px;
+}
+.om-dl dt {
+  color: var(--cf-muted);
+  font-weight: 600;
+}
+.om-dl dd {
+  margin: 0;
+  color: var(--cf-ink);
+  font-weight: 500;
+}
 
-  summaryCard: {
-    background: "white",
-    padding: "18px 12px",
-    borderRadius: 12,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 7,
-  },
+.om-pin-box {
+  background: var(--cf-surface-alt);
+  border: 1px solid var(--cf-line);
+  border-radius: 11px;
+  padding: 11px 13px;
+}
+.om-pin-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cf-forest);
+}
+.om-map-link {
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--cf-forest);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.om-map-link:hover {
+  background: var(--cf-forest-hover);
+}
+.om-pin-coords {
+  margin-top: 4px;
+  font-family: var(--cf-mono);
+  font-size: 11.5px;
+  color: var(--cf-muted);
+}
+.om-pin-missing {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--cf-amber-bg);
+  color: var(--cf-amber);
+  font-size: 12px;
+  font-weight: 600;
+}
 
-  summaryNumber: {
-    color: "#173F35",
-    fontSize: 25,
-    fontWeight: "900",
-  },
+.om-pay-box {
+  background: var(--cf-cream-soft);
+  border: 1px solid #e6e3d8;
+  border-radius: 11px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.om-pay-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.om-pay-row span:first-child {
+  color: var(--cf-muted);
+  font-weight: 600;
+}
+.om-ref {
+  font-family: var(--cf-mono);
+  font-size: 11px;
+  background: #eceae0;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.om-cod-btn {
+  margin-top: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+}
 
-  summaryLabel: {
-    color: "#849187",
-    fontSize: 12,
-    fontWeight: "600",
-    textAlign: "center",
-  },
+.om-cancel-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cf-red-bg);
+  color: var(--cf-red);
+  font-size: 12.5px;
+}
 
-  message: {
-    color: "#47745B",
-    fontWeight: "bold",
-    marginBottom: 18,
-  },
+.om-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.om-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eef2ee;
+}
+.om-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.om-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cf-ink);
+}
+.om-item-meta {
+  font-size: 11.5px;
+  color: var(--cf-muted);
+}
+.om-item-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cf-forest);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.om-empty-items {
+  font-size: 12.5px;
+  color: var(--cf-muted);
+}
 
-  loading: {
-    color: "#47745B",
-    padding: 20,
-  },
-
-  empty: {
-    textAlign: "center",
-    background: "white",
-    padding: 40,
-    borderRadius: 12,
-  },
-
-  orderGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-    gap: 20,
-    alignItems: "stretch",
-  },
-
-  orderCard: {
-    background: "white",
-    padding: 22,
-    borderRadius: 14,
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-    display: "flex",
-    flexDirection: "column",
-    boxSizing: "border-box",
-    minWidth: 0,
-  },
-
-  cardHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-    flexWrap: "wrap",
-    borderBottom: "1px solid #E5EAE5",
-    paddingBottom: 15,
-  },
-
-  orderHeading: {
-    color: "#173F35",
-    margin: "0 0 9px",
-    fontSize: 17,
-  },
-
-  typeBadge: {
-    display: "inline-block",
-    padding: "5px 9px",
-    borderRadius: 5,
-    fontSize: 10,
-    fontWeight: "bold",
-    letterSpacing: 0.4,
-  },
-
-  dealerBadge: {
-    background: "#E1ECFF",
-    color: "#2455A4",
-  },
-
-  customerBadge: {
-    background: "#E7F0E8",
-    color: "#173F35",
-  },
-
-  status: {
-    padding: "6px 12px",
-    borderRadius: 20,
-    fontSize: 12,
-    fontWeight: "bold",
-    textTransform: "capitalize",
-  },
-
-  pending: {
-    background: "#FFF2D9",
-    color: "#9A6700",
-  },
-
-  confirmed: {
-    background: "#E1ECFF",
-    color: "#2455A4",
-  },
-
-  delivered: {
-    background: "#E7F0E8",
-    color: "#173F35",
-  },
-
-  cancelled: {
-    background: "#FBE5E3",
-    color: "#A33D35",
-  },
-
-  inProgress: {
-    background: "#F0E7FF",
-    color: "#7042A0",
-  },
-
-  sectionTitle: {
-    color: "#173F35",
-    marginTop: 18,
-    marginBottom: 10,
-    fontSize: 14,
-  },
-
-  details: {
-    lineHeight: 1.6,
-    overflowWrap: "anywhere",
-    fontSize: 13,
-  },
-
-  // DEALER MAP LOCATION STYLES
-  locationBox: {
-    background: "#F0F6F1",
-    border: "1px solid #D6E4D8",
-    borderRadius: 10,
-    padding: 14,
-    marginTop: 14,
-    overflowWrap: "anywhere",
-  },
-
-  locationHeading: {
-    color: "#173F35",
-    fontSize: 14,
-    margin: "0 0 12px",
-  },
-
-  locationText: {
-    color: "#405448",
-    fontSize: 12,
-    lineHeight: 1.6,
-    margin: "7px 0",
-    overflowWrap: "anywhere",
-  },
-
-  mapButton: {
-    display: "inline-block",
-    background: "#173F35",
-    color: "white",
-    padding: "10px 14px",
-    borderRadius: 7,
-    textDecoration: "none",
-    fontSize: 12,
-    fontWeight: "bold",
-    marginTop: 8,
-  },
-
-  locationMissing: {
-    color: "#9A6700",
-    fontSize: 12,
-    lineHeight: 1.5,
-  },
-
-  paymentBox: {
-    background: "#F5F8F4",
-    border: "1px solid #DFE8DE",
-    borderRadius: 10,
-    padding: 14,
-    marginTop: 16,
-  },
-
-  paymentHeading: {
-    color: "#173F35",
-    fontSize: 14,
-    margin: "0 0 12px",
-  },
-
-  paymentRow: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-    padding: "7px 0",
-    borderBottom: "1px solid #E5EAE5",
-    fontSize: 12,
-  },
-
-  paymentBadge: {
-    padding: "5px 9px",
-    borderRadius: 5,
-    fontWeight: "bold",
-    fontSize: 10,
-  },
-
-  paymentPaid: {
-    background: "#DDF3E3",
-    color: "#287A49",
-  },
-
-  paymentPending: {
-    background: "#FFF2D9",
-    color: "#9A6700",
-  },
-
-  paymentFailed: {
-    background: "#FBE5E3",
-    color: "#A33D35",
-  },
-
-  paymentUnknown: {
-    background: "#EAEDEA",
-    color: "#647067",
-  },
-
-  reference: {
-    overflowWrap: "anywhere",
-    textAlign: "right",
-  },
-
-  cancellationBox: {
-    background: "#FFF4F2",
-    border: "1px solid #F0D4D0",
-    borderRadius: 9,
-    padding: 12,
-    marginTop: 12,
-    color: "#A33D35",
-    fontSize: 12,
-  },
-
-  item: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-    padding: "11px 0",
-    borderBottom: "1px solid #EDF0ED",
-  },
-
-  itemInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    minWidth: 0,
-    fontSize: 13,
-  },
-
-  itemMeta: {
-    color: "#849187",
-    fontSize: 11,
-  },
-
-  itemPrice: {
-    color: "#47745B",
-    whiteSpace: "nowrap",
-    fontSize: 13,
-  },
-
-  noItems: {
-    color: "#849187",
-    fontSize: 12,
-  },
-
-  totalBox: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderTop: "1px solid #E5EBDD",
-    paddingTop: 16,
-    marginTop: 15,
-    color: "#173F35",
-    fontWeight: "bold",
-    fontSize: 15,
-  },
-
-  statusSection: {
-    marginTop: "auto",
-    paddingTop: 20,
-  },
-
-  label: {
-    display: "block",
-    fontWeight: "bold",
-    marginBottom: 9,
-    fontSize: 13,
-  },
-
-  select: {
-    width: "100%",
-    padding: 12,
-    border: "1px solid #D9E1D9",
-    borderRadius: 8,
-    background: "white",
-    cursor: "pointer",
-    boxSizing: "border-box",
-  },
-
-  updating: {
-    color: "#47745B",
-    fontSize: 12,
-  },
-};
+.om-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--cf-line);
+}
+.om-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.om-total span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cf-muted);
+}
+.om-total strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--cf-forest);
+  font-variant-numeric: tabular-nums;
+}
+.om-status-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cf-muted);
+  margin-bottom: 6px;
+}
+.om-status-select {
+  width: 100%;
+}
+.om-updating {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--cf-sage);
+  font-weight: 600;
+}
+`;
 
 export default Orders;

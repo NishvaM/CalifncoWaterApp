@@ -13,23 +13,14 @@ import {
   Platform,
 } from "react-native";
 
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/firebaseConfig";
-
-const COLORS = {
-  primary: "#173F35",
-  secondary: "#47745B",
-  cream: "#F5F0E5",
-  white: "#FFFFFF",
-  text: "#24352D",
-  muted: "#849187",
-  border: "#E4E0D3",
-  inputBg: "#F8F5EC",
-  subtle: "#D9E5D9",
-  dangerBg: "#FBEDEA",
-  dangerBorder: "#EBC9C3",
-  danger: "#A04444",
-};
+import {
+  FadeInView,
+  ScalePressable,
+  triggerLayoutEase,
+} from "../components/AnimatedViews";
+import { COLORS, HEADER_TOP, RADIUS, SHADOW, SHADOW_LG } from "../theme/theme";
 
 const getInitials = (fullName) => {
   const parts = (fullName || "").trim().split(/\s+/).filter(Boolean);
@@ -40,11 +31,19 @@ const getInitials = (fullName) => {
   ).toUpperCase();
 };
 
-export default function ProfileScreen({ user, onBack, onLogout }) {
+export default function ProfileScreen({
+  user,
+  onBack,
+  onLogout,
+  onOpenOrders,
+  onOpenServices,
+  onBookService,
+}) {
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
   const [address, setAddress] = useState(user?.address || "");
   const [saving, setSaving] = useState(false);
+  const [editingInfo, setEditingInfo] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
 
   const handleSave = async () => {
@@ -65,8 +64,10 @@ export default function ProfileScreen({ user, onBack, onLogout }) {
         name: name.trim(),
         phone: phone.trim(),
         address: address.trim(),
+        updatedAt: serverTimestamp(),
       });
 
+      setEditingInfo(false);
       Alert.alert("Success", "Your profile has been updated.");
     } catch (error) {
       console.log("Profile update error:", error);
@@ -82,12 +83,33 @@ export default function ProfileScreen({ user, onBack, onLogout }) {
     extra,
   ];
 
+  const activityRows = [
+    {
+      icon: "📦",
+      title: "My Orders",
+      subtitle: "Track deliveries, invoices & past orders",
+      onPress: onOpenOrders,
+    },
+    {
+      icon: "🛠️",
+      title: "Service History",
+      subtitle: "Monitor booked technician visits",
+      onPress: onOpenServices,
+    },
+    {
+      icon: "📅",
+      title: "Book a Service",
+      subtitle: "Schedule maintenance, repair or filter change",
+      onPress: onBookService,
+    },
+  ];
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar backgroundColor={COLORS.forestDeep} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -101,7 +123,7 @@ export default function ProfileScreen({ user, onBack, onLogout }) {
           <Text style={styles.backButton}>‹ Back</Text>
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>MY PROFILE</Text>
+        <Text style={styles.headerTitle}>ACCOUNT</Text>
 
         <View style={styles.headerSpacer} />
       </View>
@@ -111,92 +133,164 @@ export default function ProfileScreen({ user, onBack, onLogout }) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Profile banner */}
-        <View style={styles.profileBanner}>
+        {/* User Identity Card */}
+        <FadeInView delay={50} offsetY={12} style={styles.profileBanner}>
           <View style={styles.avatarRing}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{getInitials(name)}</Text>
             </View>
           </View>
+
           <Text style={styles.profileName} numberOfLines={1}>
             {name || "Customer"}
           </Text>
+
+          {!!user?.email && (
+            <Text style={styles.profileEmail} numberOfLines={1}>
+              {user.email}
+            </Text>
+          )}
+
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>Califnco Customer</Text>
+            <Text style={styles.badgeText}>Califnco Member</Text>
           </View>
-        </View>
+        </FadeInView>
 
-        {/* Form */}
-        <View style={styles.formCard}>
-          <Text style={styles.sectionTitle}>Personal Information</Text>
-          <Text style={styles.sectionSubtitle}>
-            Keep your details up to date for smooth deliveries.
-          </Text>
+        {/* Account Shortcuts (Standard App Profile Hub) */}
+        <FadeInView delay={110} offsetY={12} style={styles.menuCard}>
+          <Text style={styles.cardEyebrow}>MY ACTIVITY &amp; SERVICES</Text>
 
-          <Text style={styles.label}>Full Name</Text>
-          <TextInput
-            style={inputStyle("name")}
-            value={name}
-            onChangeText={setName}
-            onFocus={() => setFocusedField("name")}
-            onBlur={() => setFocusedField(null)}
-            placeholder="Enter your name"
-            placeholderTextColor={COLORS.muted}
-          />
+          {activityRows.map((row, idx) => (
+            <TouchableOpacity
+              key={row.title}
+              style={[
+                styles.activityRow,
+                idx === activityRows.length - 1 && styles.activityRowLast,
+              ]}
+              activeOpacity={0.75}
+              onPress={row.onPress}
+            >
+              <View style={styles.activityIconWrap}>
+                <Text style={styles.activityIcon}>{row.icon}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.activityTitle}>{row.title}</Text>
+                <Text style={styles.activitySub}>{row.subtitle}</Text>
+              </View>
+              <Text style={styles.activityChevron}>›</Text>
+            </TouchableOpacity>
+          ))}
+        </FadeInView>
 
-          <Text style={styles.label}>Email Address</Text>
-          <TextInput
-            style={[styles.input, styles.disabledInput]}
-            value={user?.email || ""}
-            editable={false}
-            placeholder="Email address"
-            placeholderTextColor={COLORS.muted}
-          />
-          <Text style={styles.helperText}>
-            Your registered email cannot be changed here.
-          </Text>
+        {/* Personal Details */}
+        <FadeInView delay={160} offsetY={12} style={styles.formCard}>
+          <View style={styles.formHeaderRow}>
+            <View>
+              <Text style={styles.sectionTitle}>Personal Information</Text>
+              <Text style={styles.sectionSubtitle}>
+                Used to prefill checkout &amp; service bookings.
+              </Text>
+            </View>
 
-          <Text style={styles.label}>Phone Number</Text>
-          <TextInput
-            style={inputStyle("phone")}
-            value={phone}
-            onChangeText={setPhone}
-            onFocus={() => setFocusedField("phone")}
-            onBlur={() => setFocusedField(null)}
-            placeholder="Enter 10-digit phone number"
-            placeholderTextColor={COLORS.muted}
-            keyboardType="phone-pad"
-            maxLength={10}
-          />
+            <TouchableOpacity
+              style={styles.editToggleBtn}
+              onPress={() => {
+                triggerLayoutEase();
+                setEditingInfo((prev) => !prev);
+              }}
+            >
+              <Text style={styles.editToggleText}>
+                {editingInfo ? "Cancel" : "Edit"}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-          <Text style={styles.label}>Address</Text>
-          <TextInput
-            style={inputStyle("address", styles.addressInput)}
-            value={address}
-            onChangeText={setAddress}
-            onFocus={() => setFocusedField("address")}
-            onBlur={() => setFocusedField(null)}
-            placeholder="Enter your full address"
-            placeholderTextColor={COLORS.muted}
-            multiline
-            textAlignVertical="top"
-          />
+          {!editingInfo ? (
+            <View style={styles.infoSummary}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Full Name</Text>
+                <Text style={styles.infoValue}>{name || "Not set"}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Email</Text>
+                <Text style={styles.infoValue}>{user?.email || "Not set"}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Phone</Text>
+                <Text style={styles.infoValue}>{phone || "Not added yet"}</Text>
+              </View>
+              <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+                <Text style={styles.infoLabel}>Saved Address</Text>
+                <Text style={styles.infoValue}>
+                  {address || "Not added yet"}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.label}>Full Name</Text>
+              <TextInput
+                style={inputStyle("name")}
+                value={name}
+                onChangeText={setName}
+                onFocus={() => setFocusedField("name")}
+                onBlur={() => setFocusedField(null)}
+                placeholder="Enter your name"
+                placeholderTextColor={COLORS.muted}
+              />
 
-          <TouchableOpacity
-            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-            onPress={handleSave}
-            disabled={saving}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Save changes"
-          >
-            {saving ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.saveButtonText}>Save Changes</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+              <Text style={styles.label}>Email Address</Text>
+              <TextInput
+                style={[styles.input, styles.disabledInput]}
+                value={user?.email || ""}
+                editable={false}
+                placeholder="Email address"
+                placeholderTextColor={COLORS.muted}
+              />
+              <Text style={styles.helperText}>
+                Registered email cannot be changed here.
+              </Text>
+
+              <Text style={styles.label}>Phone Number</Text>
+              <TextInput
+                style={inputStyle("phone")}
+                value={phone}
+                onChangeText={setPhone}
+                onFocus={() => setFocusedField("phone")}
+                onBlur={() => setFocusedField(null)}
+                placeholder="Enter 10-digit phone number"
+                placeholderTextColor={COLORS.muted}
+                keyboardType="phone-pad"
+                maxLength={10}
+              />
+
+              <Text style={styles.label}>Address</Text>
+              <TextInput
+                style={inputStyle("address", styles.addressInput)}
+                value={address}
+                onChangeText={setAddress}
+                onFocus={() => setFocusedField("address")}
+                onBlur={() => setFocusedField(null)}
+                placeholder="Enter your full address"
+                placeholderTextColor={COLORS.muted}
+                multiline
+                textAlignVertical="top"
+              />
+
+              <ScalePressable
+                style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+                onPress={handleSave}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color={COLORS.surface} />
+                ) : (
+                  <Text style={styles.saveButtonText}>Save Changes</Text>
+                )}
+              </ScalePressable>
+            </>
+          )}
+        </FadeInView>
 
         {/* Sign out */}
         <TouchableOpacity
@@ -209,7 +303,7 @@ export default function ProfileScreen({ user, onBack, onLogout }) {
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
 
-        <Text style={styles.footer}>CALIFNCO © 2026</Text>
+        <Text style={styles.footer}>CALIFNCO WATER SOLUTIONS · © 2026</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -221,14 +315,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cream,
   },
   scrollContent: {
-    paddingBottom: 12,
+    paddingBottom: 24,
   },
 
   /* Header */
   header: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forestDeep,
     paddingHorizontal: 20,
-    paddingTop: 48,
+    paddingTop: HEADER_TOP,
     paddingBottom: 18,
     flexDirection: "row",
     alignItems: "center",
@@ -238,13 +332,13 @@ const styles = StyleSheet.create({
     minWidth: 64,
   },
   backButton: {
-    color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "600",
+    color: COLORS.headerMuted,
+    fontSize: 15.5,
+    fontWeight: "700",
   },
   headerTitle: {
-    color: COLORS.white,
-    fontSize: 15,
+    color: COLORS.surface,
+    fontSize: 13.5,
     fontWeight: "800",
     letterSpacing: 2,
   },
@@ -254,167 +348,253 @@ const styles = StyleSheet.create({
 
   /* Banner */
   profileBanner: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forest,
     alignItems: "center",
-    paddingVertical: 28,
+    paddingVertical: 26,
     paddingHorizontal: 20,
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 20,
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+    marginHorizontal: 18,
+    marginTop: 18,
+    borderRadius: RADIUS.xl,
+    ...SHADOW_LG,
   },
   avatarRing: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     borderWidth: 2,
-    borderColor: COLORS.secondary,
+    borderColor: COLORS.mint,
     alignItems: "center",
     justifyContent: "center",
   },
   avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: COLORS.cream,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    color: COLORS.primary,
-    fontSize: 28,
-    fontWeight: "800",
+    color: COLORS.forest,
+    fontSize: 26,
+    fontWeight: "900",
     letterSpacing: 1,
   },
   profileName: {
-    color: COLORS.white,
-    fontSize: 22,
+    color: COLORS.surface,
+    fontSize: 21,
     fontWeight: "800",
-    marginTop: 14,
+    marginTop: 12,
     maxWidth: "90%",
+  },
+  profileEmail: {
+    color: COLORS.headerMuted,
+    fontSize: 12.5,
+    marginTop: 3,
   },
   badge: {
     backgroundColor: "rgba(255,255,255,0.12)",
-    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 13,
     paddingVertical: 4,
-    borderRadius: 20,
-    marginTop: 8,
+    borderRadius: RADIUS.pill,
+    marginTop: 10,
   },
   badgeText: {
-    color: COLORS.subtle,
+    color: COLORS.mint,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+  },
+
+  /* Activity menu card */
+  menuCard: {
+    backgroundColor: COLORS.surface,
+    marginHorizontal: 18,
+    marginTop: 16,
+    padding: 18,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    ...SHADOW,
+  },
+  cardEyebrow: {
+    color: COLORS.sage,
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginBottom: 8,
+  },
+  activityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  activityRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 2,
+  },
+  activityIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.sageSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activityIcon: {
+    fontSize: 18,
+  },
+  activityTitle: {
+    color: COLORS.forest,
+    fontSize: 14.5,
+    fontWeight: "800",
+  },
+  activitySub: {
+    color: COLORS.muted,
     fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.3,
+    marginTop: 1,
+  },
+  activityChevron: {
+    color: COLORS.sage,
+    fontSize: 22,
+    fontWeight: "700",
   },
 
   /* Form card */
   formCard: {
-    backgroundColor: COLORS.white,
-    marginHorizontal: 20,
-    marginTop: 20,
+    backgroundColor: COLORS.surface,
+    marginHorizontal: 18,
+    marginTop: 16,
     marginBottom: 16,
-    padding: 20,
-    borderRadius: 18,
+    padding: 18,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    borderColor: COLORS.line,
+    ...SHADOW,
+  },
+  formHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 10,
   },
   sectionTitle: {
-    color: COLORS.primary,
-    fontSize: 18,
+    color: COLORS.forest,
+    fontSize: 17,
     fontWeight: "800",
   },
   sectionSubtitle: {
     color: COLORS.muted,
     fontSize: 12,
-    marginTop: 4,
-    marginBottom: 6,
+    marginTop: 3,
+  },
+  editToggleBtn: {
+    backgroundColor: COLORS.sageSoft,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+  },
+  editToggleText: {
+    color: COLORS.forest,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  infoSummary: {
+    marginTop: 14,
+  },
+  infoRow: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  infoLabel: {
+    color: COLORS.muted,
+    fontSize: 11,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  infoValue: {
+    color: COLORS.ink,
+    fontSize: 14,
+    fontWeight: "600",
+    marginTop: 3,
   },
   label: {
-    color: COLORS.text,
+    color: COLORS.ink,
     fontWeight: "700",
-    fontSize: 12,
-    letterSpacing: 0.4,
-    marginBottom: 8,
-    marginTop: 16,
+    fontSize: 12.5,
+    marginBottom: 7,
+    marginTop: 14,
   },
   input: {
-    backgroundColor: COLORS.inputBg,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    color: COLORS.text,
+    color: COLORS.ink,
     fontSize: 14,
   },
   inputFocused: {
-    borderColor: COLORS.secondary,
-    backgroundColor: COLORS.white,
+    borderColor: COLORS.sage,
+    backgroundColor: COLORS.surface,
   },
   disabledInput: {
     color: COLORS.muted,
-    backgroundColor: "#F1EEE6",
+    backgroundColor: "#EFECE3",
   },
   helperText: {
     color: COLORS.muted,
     fontSize: 11,
-    marginTop: 6,
+    marginTop: 5,
   },
   addressInput: {
-    minHeight: 96,
+    minHeight: 88,
   },
 
   /* Buttons */
   saveButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 15,
-    borderRadius: 12,
+    backgroundColor: COLORS.forest,
+    paddingVertical: 14,
+    borderRadius: RADIUS.md,
     alignItems: "center",
-    marginTop: 28,
-    elevation: 2,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
+    marginTop: 20,
   },
   saveButtonDisabled: {
     opacity: 0.7,
   },
   saveButtonText: {
-    color: COLORS.white,
+    color: COLORS.surface,
     fontWeight: "800",
-    fontSize: 15,
-    letterSpacing: 0.5,
+    fontSize: 14.5,
   },
   logoutButton: {
-    backgroundColor: COLORS.dangerBg,
+    backgroundColor: COLORS.redBg,
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
-    marginHorizontal: 20,
-    paddingVertical: 15,
-    borderRadius: 12,
+    borderColor: COLORS.redBorder,
+    marginHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: RADIUS.md,
     alignItems: "center",
   },
   logoutText: {
-    color: COLORS.danger,
+    color: COLORS.red,
     fontWeight: "800",
     fontSize: 14,
-    letterSpacing: 0.5,
   },
   footer: {
     textAlign: "center",
     color: COLORS.muted,
-    marginVertical: 24,
-    fontSize: 11,
-    letterSpacing: 1,
+    marginVertical: 20,
+    fontSize: 10.5,
+    fontWeight: "600",
+    letterSpacing: 1.4,
   },
 });

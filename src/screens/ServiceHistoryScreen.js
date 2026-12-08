@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-
 import {
   View,
   Text,
@@ -22,28 +21,20 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebaseConfig";
-
-const COLORS = {
-  primary: "#173F35",
-  secondary: "#47745B",
-  cream: "#F5F0E5",
-  white: "#FFFFFF",
-  text: "#24352D",
-  muted: "#849187",
-  border: "#E4E0D3",
-  divider: "#EAE5DA",
-  headerMuted: "#D9CDB8",
-  completedBg: "#E8F2E9",
-  cancelledBg: "#FBE9E7",
-  cancelled: "#C0392B",
-};
+import { FadeInView } from "../components/AnimatedViews";
+import {
+  COLORS,
+  HEADER_TOP,
+  RADIUS,
+  SHADOW,
+  getStatusTheme,
+} from "../theme/theme";
 
 export default function ServiceHistoryScreen({ user, onBack }) {
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
 
-  // Listen for real-time service updates
   useEffect(() => {
     if (!user?.uid) {
       setLoading(false);
@@ -66,7 +57,6 @@ export default function ServiceHistoryScreen({ user, onBack }) {
         serviceList.sort((a, b) => {
           const dateA = a.createdAt?.toMillis?.() || 0;
           const dateB = b.createdAt?.toMillis?.() || 0;
-
           return dateB - dateA;
         });
 
@@ -83,16 +73,56 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     return () => unsubscribe();
   }, [user?.uid]);
 
-  // Customer confirmation popup
+  const confirmCancelService = (service) => {
+    Alert.alert(
+      "Cancel Service Request",
+      "Are you sure you want to cancel this service booking?",
+      [
+        { text: "Keep Booking", style: "cancel" },
+        {
+          text: "Yes, Cancel",
+          style: "destructive",
+          onPress: () => cancelServiceRequest(service),
+        },
+      ]
+    );
+  };
+
+  const cancelServiceRequest = async (service) => {
+    if (!user?.uid || service.userId !== user.uid) {
+      Alert.alert("Error", "You cannot cancel this service request.");
+      return;
+    }
+
+    if ((service.status || "pending").toLowerCase() !== "pending") {
+      Alert.alert("Cannot Cancel", "Only pending requests can be cancelled.");
+      return;
+    }
+
+    try {
+      setUpdatingId(service.id);
+
+      await updateDoc(doc(db, "serviceRequests", service.id), {
+        status: "cancelled",
+        cancelledAt: serverTimestamp(),
+        cancelledBy: "customer",
+      });
+
+      Alert.alert("Cancelled", "Your service request has been cancelled.");
+    } catch (error) {
+      console.log("Service cancellation error:", error);
+      Alert.alert("Cancellation Failed", "Unable to cancel service request.");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const confirmServiceDone = (service) => {
     Alert.alert(
       "Confirm Service Completion",
       "Have you received the service and confirmed that the work is completed?",
       [
-        {
-          text: "Not Yet",
-          style: "cancel",
-        },
+        { text: "Not Yet", style: "cancel" },
         {
           text: "Yes, Service Done",
           onPress: () => updateServiceStatus(service),
@@ -101,7 +131,6 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     );
   };
 
-  // Update service as completed by customer
   const updateServiceStatus = async (service) => {
     if (!user?.uid || service.userId !== user.uid) {
       Alert.alert("Error", "You cannot update this service request.");
@@ -109,7 +138,6 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     }
 
     const currentStatus = (service.status || "pending").toLowerCase();
-
     if (["completed", "cancelled"].includes(currentStatus)) {
       return;
     }
@@ -124,8 +152,6 @@ export default function ServiceHistoryScreen({ user, onBack }) {
       });
 
       Alert.alert("Thank You!", "Service marked as completed successfully.");
-
-      // onSnapshot automatically updates the service list
     } catch (error) {
       console.log("Service completion error:", error);
 
@@ -140,37 +166,8 @@ export default function ServiceHistoryScreen({ user, onBack }) {
     }
   };
 
-  const getStatusColor = (status) => {
-    switch ((status || "pending").toLowerCase()) {
-      case "completed":
-        return "#47745B";
-      case "cancelled":
-        return "#C0392B";
-      case "in progress":
-        return "#2874A6";
-      default:
-        return "#C58B32";
-    }
-  };
-
-  const getStatusBackground = (status) => {
-    switch ((status || "pending").toLowerCase()) {
-      case "completed":
-        return "#E8F2E9";
-      case "cancelled":
-        return "#FBE9E7";
-      case "in progress":
-        return "#E6F0F8";
-      default:
-        return "#FAF1E0";
-    }
-  };
-
   const formatDate = (timestamp) => {
-    if (!timestamp?.toDate) {
-      return "Date unavailable";
-    }
-
+    if (!timestamp?.toDate) return "Date unavailable";
     return timestamp.toDate().toLocaleDateString("en-IN");
   };
 
@@ -183,7 +180,7 @@ export default function ServiceHistoryScreen({ user, onBack }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar backgroundColor={COLORS.forestDeep} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -196,15 +193,14 @@ export default function ServiceHistoryScreen({ user, onBack }) {
           <Text style={styles.backText}>‹ Back</Text>
         </TouchableOpacity>
 
+        <Text style={styles.eyebrow}>SERVICE TRACKING</Text>
         <Text style={styles.heading}>My Services</Text>
-
-        <Text style={styles.subtitle}>Track your service bookings</Text>
+        <Text style={styles.subtitle}>Live updates for your bookings</Text>
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-
+          <ActivityIndicator size="large" color={COLORS.forest} />
           <Text style={styles.loadingText}>Loading your services...</Text>
         </View>
       ) : (
@@ -213,52 +209,59 @@ export default function ServiceHistoryScreen({ user, onBack }) {
           contentContainerStyle={styles.content}
         >
           {services.length === 0 ? (
-            <View style={styles.empty}>
+            <View style={styles.emptyCard}>
               <View style={styles.emptyIconWrap}>
                 <Text style={styles.emptyIcon}>🔧</Text>
               </View>
-
               <Text style={styles.emptyTitle}>No Service Bookings</Text>
-
               <Text style={styles.emptyText}>
-                Your service bookings will appear here.
+                Your booked maintenance and repair visits will appear here.
               </Text>
             </View>
           ) : (
-            services.map((service) => {
+            services.map((service, svcIdx) => {
               const status = (service.status || "pending").toLowerCase();
-
+              const statusTheme = getStatusTheme(status);
               const isCompleted = status === "completed";
               const isCancelled = status === "cancelled";
               const isUpdating = updatingId === service.id;
 
               return (
-                <View key={service.id} style={styles.card}>
+                <FadeInView
+                  key={service.id}
+                  delay={Math.min(svcIdx, 5) * 50}
+                  offsetY={12}
+                  style={styles.card}
+                >
                   <View style={styles.topRow}>
-                    <Text style={styles.serviceType} numberOfLines={2}>
-                      {service.serviceType || "Service Request"}
-                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.serviceType} numberOfLines={2}>
+                        {service.serviceType || "Service Request"}
+                      </Text>
+                      <Text style={styles.bookingDate}>
+                        Scheduled: {service.date || "Not specified"}
+                      </Text>
+                    </View>
 
                     <View
                       style={[
                         styles.statusPill,
-                        { backgroundColor: getStatusBackground(status) },
+                        { backgroundColor: statusTheme.bg },
                       ]}
                     >
-                      <Text
+                      <View
                         style={[
-                          styles.status,
-                          { color: getStatusColor(status) },
+                          styles.statusDot,
+                          { backgroundColor: statusTheme.color },
                         ]}
+                      />
+                      <Text
+                        style={[styles.status, { color: statusTheme.color }]}
                       >
                         {status.toUpperCase()}
                       </Text>
                     </View>
                   </View>
-
-                  <Text style={styles.bookingDate}>
-                    Booking Date: {service.date || "Not specified"}
-                  </Text>
 
                   <View style={styles.divider} />
 
@@ -266,57 +269,69 @@ export default function ServiceHistoryScreen({ user, onBack }) {
                     "Customer Name",
                     service.customerName || "Not available"
                   )}
-
-                  {renderField("Phone Number", service.phone || "Not available")}
-
+                  {renderField(
+                    "Phone Number",
+                    service.phone || "Not available"
+                  )}
                   {renderField(
                     "Service Address",
                     service.address || "Not available"
                   )}
-
                   {renderField(
                     "Problem Description",
                     service.description || "No description provided",
                     styles.description
                   )}
 
-                  {/* Customer completion button */}
                   {!isCompleted && !isCancelled && (
-                    <TouchableOpacity
-                      style={[
-                        styles.doneButton,
-                        isUpdating && styles.disabledButton,
-                      ]}
-                      disabled={isUpdating}
-                      onPress={() => confirmServiceDone(service)}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel="Mark service as completed"
-                    >
-                      {isUpdating ? (
-                        <ActivityIndicator color={COLORS.white} />
-                      ) : (
-                        <Text style={styles.doneButtonText}>
-                          ✓ Mark as Completed
-                        </Text>
+                    <View style={styles.actionStack}>
+                      <TouchableOpacity
+                        style={[
+                          styles.doneButton,
+                          isUpdating && styles.disabledButton,
+                        ]}
+                        disabled={isUpdating}
+                        onPress={() => confirmServiceDone(service)}
+                        activeOpacity={0.85}
+                      >
+                        {isUpdating ? (
+                          <ActivityIndicator color={COLORS.surface} />
+                        ) : (
+                          <Text style={styles.doneButtonText}>
+                            ✓ Mark as Completed
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+
+                      {status === "pending" && (
+                        <TouchableOpacity
+                          style={[
+                            styles.cancelRequestButton,
+                            isUpdating && styles.disabledButton,
+                          ]}
+                          disabled={isUpdating}
+                          onPress={() => confirmCancelService(service)}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.cancelRequestText}>
+                            Cancel Request
+                          </Text>
+                        </TouchableOpacity>
                       )}
-                    </TouchableOpacity>
+                    </View>
                   )}
 
-                  {/* Completed status */}
                   {isCompleted && (
                     <View style={styles.completedBox}>
                       <Text style={styles.completedText}>
                         ✓ Service Completed
                       </Text>
-
                       <Text style={styles.completedBy}>
                         Confirmed by: {service.completedBy || "Admin"}
                       </Text>
                     </View>
                   )}
 
-                  {/* Cancelled status */}
                   {isCancelled && (
                     <View style={styles.cancelledBox}>
                       <Text style={styles.cancelledText}>
@@ -327,14 +342,13 @@ export default function ServiceHistoryScreen({ user, onBack }) {
 
                   <View style={styles.footer}>
                     <Text style={styles.footerText}>
-                      Request ID: {service.id.slice(0, 8)}
+                      ID: {service.id.slice(0, 8)}
                     </Text>
-
                     <Text style={styles.footerText}>
                       Created: {formatDate(service.createdAt)}
                     </Text>
                   </View>
-                </View>
+                </FadeInView>
               );
             })
           )}
@@ -352,29 +366,35 @@ const styles = StyleSheet.create({
 
   /* Header */
   header: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.forestDeep,
     paddingHorizontal: 22,
-    paddingTop: 48,
-    paddingBottom: 26,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingTop: HEADER_TOP,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
   backText: {
     color: COLORS.headerMuted,
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 18,
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 14,
+  },
+  eyebrow: {
+    color: COLORS.mint,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.4,
+    marginBottom: 4,
   },
   heading: {
     fontSize: 26,
     fontWeight: "800",
-    color: COLORS.white,
-    letterSpacing: 0.3,
+    color: COLORS.surface,
   },
   subtitle: {
     color: COLORS.headerMuted,
-    fontSize: 14,
-    marginTop: 6,
+    fontSize: 13,
+    marginTop: 4,
   },
 
   /* Content */
@@ -388,174 +408,191 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    color: COLORS.primary,
+    color: COLORS.forest,
     marginTop: 12,
     fontSize: 14,
+    fontWeight: "700",
   },
 
-  /* Empty state */
-  empty: {
+  /* Empty */
+  emptyCard: {
     alignItems: "center",
-    marginTop: 80,
-    paddingHorizontal: 30,
+    marginTop: 32,
+    padding: 32,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    ...SHADOW,
   },
   emptyIconWrap: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    width: 72,
+    height: 72,
+    borderRadius: 22,
+    backgroundColor: COLORS.sageSoft,
     alignItems: "center",
     justifyContent: "center",
   },
   emptyIcon: {
-    fontSize: 42,
+    fontSize: 32,
   },
   emptyTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: COLORS.primary,
-    marginTop: 18,
+    color: COLORS.forest,
+    marginTop: 16,
   },
   emptyText: {
     color: COLORS.muted,
     marginTop: 8,
     textAlign: "center",
-    fontSize: 14,
+    fontSize: 13.5,
     lineHeight: 20,
   },
 
   /* Card */
   card: {
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.line,
     padding: 18,
-    marginBottom: 16,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    marginBottom: 14,
+    ...SHADOW,
   },
   topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
+    gap: 10,
   },
   serviceType: {
     fontSize: 17,
     fontWeight: "800",
-    color: COLORS.primary,
-    flex: 1,
+    color: COLORS.forest,
+  },
+  bookingDate: {
+    color: COLORS.muted,
+    marginTop: 4,
+    fontSize: 12,
   },
   statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginLeft: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
   },
   status: {
     fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.8,
-  },
-  bookingDate: {
-    color: COLORS.muted,
-    marginTop: 9,
-    fontSize: 12,
+    letterSpacing: 0.7,
   },
   divider: {
     height: 1,
-    backgroundColor: COLORS.divider,
+    backgroundColor: COLORS.line,
     marginVertical: 14,
   },
   field: {
-    marginTop: 10,
+    marginTop: 9,
   },
   label: {
-    color: COLORS.muted,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.6,
+    color: COLORS.sage,
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 0.7,
     textTransform: "uppercase",
   },
   value: {
-    color: COLORS.text,
+    color: COLORS.ink,
     fontSize: 14,
     fontWeight: "600",
-    marginTop: 4,
+    marginTop: 3,
   },
   description: {
-    color: COLORS.text,
-    fontSize: 14,
-    marginTop: 4,
-    lineHeight: 21,
+    color: COLORS.ink,
+    fontSize: 13.5,
+    marginTop: 3,
+    lineHeight: 20,
   },
 
-  /* Actions & status boxes */
+  actionStack: {
+    marginTop: 18,
+    gap: 10,
+  },
   doneButton: {
-    backgroundColor: COLORS.secondary,
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: COLORS.sage,
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
     alignItems: "center",
-    marginTop: 20,
-    elevation: 2,
-    shadowColor: COLORS.secondary,
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
   },
   doneButtonText: {
-    color: COLORS.white,
+    color: COLORS.surface,
     fontSize: 14,
     fontWeight: "800",
-    letterSpacing: 0.4,
   },
   disabledButton: {
     opacity: 0.6,
   },
+  cancelRequestButton: {
+    backgroundColor: COLORS.redBg,
+    borderWidth: 1,
+    borderColor: COLORS.redBorder,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    alignItems: "center",
+  },
+  cancelRequestText: {
+    color: COLORS.red,
+    fontSize: 13.5,
+    fontWeight: "800",
+  },
   completedBox: {
-    backgroundColor: COLORS.completedBg,
+    backgroundColor: COLORS.greenBg,
     padding: 13,
-    borderRadius: 12,
-    marginTop: 18,
+    borderRadius: RADIUS.md,
+    marginTop: 16,
   },
   completedText: {
-    color: COLORS.secondary,
+    color: COLORS.green,
     fontWeight: "800",
     textAlign: "center",
   },
   completedBy: {
-    color: COLORS.secondary,
-    fontSize: 11,
+    color: COLORS.green,
+    fontSize: 11.5,
     textAlign: "center",
-    marginTop: 5,
+    marginTop: 4,
   },
   cancelledBox: {
-    backgroundColor: COLORS.cancelledBg,
+    backgroundColor: COLORS.redBg,
     padding: 13,
-    borderRadius: 12,
-    marginTop: 18,
+    borderRadius: RADIUS.md,
+    marginTop: 16,
   },
   cancelledText: {
-    color: COLORS.cancelled,
+    color: COLORS.red,
     fontWeight: "800",
     textAlign: "center",
   },
 
-  /* Footer */
   footer: {
     borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
+    borderTopColor: COLORS.line,
     marginTop: 16,
-    paddingTop: 12,
+    paddingTop: 10,
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
   footerText: {
     color: COLORS.muted,
     fontSize: 11,
-    marginBottom: 4,
+    fontWeight: "600",
   },
 });

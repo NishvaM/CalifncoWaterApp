@@ -87,14 +87,59 @@ const products = [
   { id: "S010", name: "Leakage Detector", category: "Spare Parts", price: 590, description: "Water leakage detection accessory." },
 ];
 
-// Assign images by category, cycling through available images
+const CATEGORY_SPECS = {
+  Purifiers: {
+    capacity: "1 Unit (10L Tank)",
+    height: "48 cm",
+    weight: "7.8 kg",
+    dimensions: "32 × 24 × 48 cm",
+    material: "Food-Grade ABS Plastic",
+    warranty: "1 Year Manufacturer Warranty",
+  },
+  Dispensers: {
+    capacity: "1 Unit (20L Support)",
+    height: "96 cm",
+    weight: "11.5 kg",
+    dimensions: "31 × 33 × 96 cm",
+    material: "ABS & Stainless Steel Tank",
+    warranty: "1 Year Manufacturer Warranty",
+  },
+  Pumps: {
+    capacity: "1 Unit (75–100 GPD)",
+    height: "18 cm",
+    weight: "1.9 kg",
+    dimensions: "20 × 12 × 18 cm",
+    material: "Copper Motor & Alloy Body",
+    warranty: "6 Months Replacement Warranty",
+  },
+  Filters: {
+    capacity: "1 Cartridge (10 Inch)",
+    height: "25.4 cm",
+    weight: "0.45 kg",
+    dimensions: "25.4 × 7 × 7 cm",
+    material: "Polypropylene & Carbon",
+    warranty: "3 Months Quality Assurance",
+  },
+  "Spare Parts": {
+    capacity: "1 Pack / Unit",
+    height: "12 cm",
+    weight: "0.3 kg",
+    dimensions: "15 × 10 × 12 cm",
+    material: "Food-Grade Polymer & Brass",
+    warranty: "3 Months Replacement Warranty",
+  },
+};
+
+// Assign images & specs by category
 const imageIndexes = {};
 
 const productsWithImages = products.map((product) => {
   const images = PRODUCT_IMAGES[product.category] || [];
-  
+  const specs = CATEGORY_SPECS[product.category] || CATEGORY_SPECS.Purifiers;
+
   if (images.length === 0) {
     return {
+      ...specs,
       ...product,
       image: "",
     };
@@ -105,6 +150,7 @@ const productsWithImages = products.map((product) => {
   imageIndexes[product.category] = index + 1;
 
   return {
+    ...specs,
     ...product,
     image: images[index % images.length],
   };
